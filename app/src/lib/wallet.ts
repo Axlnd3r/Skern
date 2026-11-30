@@ -52,11 +52,17 @@ function signals(e: unknown): { names: Set<string>; codes: Set<number> } {
 }
 
 const REJECTED = "You closed or declined the wallet request. Nothing was connected.";
+const NOT_AUTHORIZED =
+  "Your wallet has not allowed this site to use that account. Open your wallet, allow this site to connect to your account, then try again.";
 const SWITCH_FAILED =
   "Your wallet could not switch to Base Sepolia (chain id 84532). Add the network in your wallet, then try again.";
 
 function isRejection(s: ReturnType<typeof signals>): boolean {
   return s.codes.has(4001) || s.names.has("UserRejectedRequestError");
+}
+
+function isUnauthorized(s: ReturnType<typeof signals>): boolean {
+  return s.codes.has(4100) || s.names.has("UnauthorizedProviderError");
 }
 
 function isSwitchFailure(s: ReturnType<typeof signals>): boolean {
@@ -67,6 +73,7 @@ function isSwitchFailure(s: ReturnType<typeof signals>): boolean {
 export function connectErrorText(e: unknown, kind: "smart" | "browser"): string {
   const s = signals(e);
   if (isRejection(s)) return REJECTED;
+  if (isUnauthorized(s)) return NOT_AUTHORIZED;
   if (s.names.has("ProviderNotFoundError")) {
     return "No browser wallet was found. Install a wallet extension such as MetaMask, or use Coinbase Smart Wallet.";
   }
@@ -83,5 +90,24 @@ export function connectErrorText(e: unknown, kind: "smart" | "browser"): string 
 
 /** Plain text for a failed network switch. */
 export function switchErrorText(e: unknown): string {
+  if (isUnauthorized(signals(e))) return NOT_AUTHORIZED;
   return isRejection(signals(e)) ? "You declined the network switch. Switch to Base Sepolia in your wallet to continue." : SWITCH_FAILED;
+}
+
+export type WalletRequestProblem = { kind: "unauthorized" | "rejected"; text: string };
+
+const UNAUTHORIZED =
+  "This account is not connected to this site in your wallet. Disconnect here, then connect again and pick this account in your wallet. Nothing was sent.";
+const DECLINED = "The request was rejected in your wallet (you declined it). Nothing was sent.";
+
+/**
+ * The EIP-1193 wallet answers that need a user action rather than a retry: 4100 (the account is not authorized for
+ * this site) and 4001 (the user declined). This is the one place those become UI text; `txErrorText` (join, commit,
+ * reveal, claim, bet) and the connect/switch texts use it. The raw wallet message is never shown.
+ */
+export function walletRequestProblem(e: unknown): WalletRequestProblem | undefined {
+  const s = signals(e);
+  if (isUnauthorized(s)) return { kind: "unauthorized", text: UNAUTHORIZED };
+  if (isRejection(s)) return { kind: "rejected", text: DECLINED };
+  return undefined;
 }

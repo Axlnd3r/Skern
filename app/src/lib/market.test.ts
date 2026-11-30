@@ -1,4 +1,4 @@
-import { ContractFunctionRevertedError, UserRejectedRequestError, encodeErrorResult } from "viem";
+import { BaseError, ContractFunctionRevertedError, UnauthorizedProviderError, UserRejectedRequestError, encodeErrorResult } from "viem";
 import { describe, expect, it } from "vitest";
 import { gapMarketAbi, gapMarketCallAbi } from "./chain";
 import { isValid, type Path } from "../../../shared/score";
@@ -355,6 +355,15 @@ describe("txErrorText", () => {
   });
   it("reports a wallet rejection", () => {
     expect(txErrorText(new UserRejectedRequestError(new Error("no")))).toMatch(/rejected/i);
+  });
+  it("maps EIP-1193 4100 and 4001 from the wallet to guidance, however deeply wrapped", () => {
+    const raw = "The requested method and/or account has not been authorized by the user.";
+    const e4100 = new BaseError("Transaction failed", { cause: Object.assign(new Error(raw), { code: 4100 }) });
+    expect(txErrorText(e4100)).toMatch(/not connected to this site/i);
+    expect(txErrorText(e4100)).not.toMatch(/requested method/i);
+    expect(txErrorText(Object.assign(new Error(raw), { code: 4100 }))).toMatch(/disconnect/i);
+    expect(txErrorText(Object.assign(new Error("User rejected the request."), { code: 4001 }))).toMatch(/declined|rejected/i);
+    expect(txErrorText(new UnauthorizedProviderError(new Error(raw)))).toMatch(/connect again/i);
   });
   it("never throws on odd values and stays short", () => {
     expect(txErrorText("boom")).toMatch(/failed/i);

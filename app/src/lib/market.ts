@@ -8,6 +8,7 @@ import { type Addresses, arenaAbi, gapMarketAbi, pointsAbi } from "./chain";
 import { isBig, parsePath, parseScores, successOf, type ConsensusScores } from "./chainData";
 import type { Phase } from "./round";
 import type { Path } from "../../../shared/score";
+import { walletRequestProblem } from "./wallet";
 
 export { parsePath };
 
@@ -378,11 +379,14 @@ export function describeTxError(errorName: string | undefined): string {
 }
 
 /**
- * User-facing text for anything a transaction step can throw. A decoded contract revert uses its
+ * User-facing text for anything a transaction step can throw. A wallet 4100/4001 gives guidance; a decoded contract revert uses its
  * error name; a wallet rejection says so; anything else gets viem's short message (never the full
  * message, which can embed RPC URLs), capped in length.
  */
 export function txErrorText(e: unknown): string {
+  // Wallet answers 4100 (account not authorized for this site) and 4001 (declined): guidance, found anywhere in the cause chain.
+  const wallet = walletRequestProblem(e);
+  if (wallet !== undefined) return wallet.text;
   if (e instanceof BaseError) {
     if (e.walk((x) => x instanceof UserRejectedRequestError)) return "The request was rejected in your wallet. Nothing was sent.";
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);

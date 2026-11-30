@@ -156,3 +156,116 @@ describe("DrawChart drawing", () => {
     expect(container.querySelector(".hint")?.textContent).toMatch(/flat baseline/);
   });
 });
+
+describe("DrawChart price history", () => {
+  const hist = (n: number, scale = 3) => Array.from({ length: n }, (_, i) => ({ close: (i % 5) * scale - 4, high: (i % 5) * scale + 3, low: (i % 5) * scale - 9 }));
+  const ready = (history: { close: number; high: number; low: number }[]) => ({ status: "ready", history }) as const;
+  const histBodies = () => [...container.querySelectorAll(".hist-body")];
+  const num = (e: Element | null, a: string) => Number(e?.getAttribute(a));
+
+  it("without history it looks as before and says the history is unavailable", () => {
+    for (const history of [undefined, { status: "unavailable" } as const]) {
+      render({ history });
+      expect(histBodies()).toHaveLength(0);
+      expect(container.querySelector("[data-testid=now-divider]")).toBeNull();
+      expect(container.querySelector('[data-handle="0"]')?.getAttribute("cx")).toBe("200"); // SLOT_X[0] + DX.close
+      expect(container.querySelector("[data-testid=history-note]")?.textContent).toMatch(/price history unavailable/i);
+      expect([...container.querySelectorAll("text.axis")].map((t) => t.textContent)).toContain("P0 (0 bp)");
+    }
+  });
+
+  it("says it is loading while the context is requested", () => {
+    render({ history: { status: "loading" } });
+    expect(container.querySelector("[data-testid=history-note]")?.textContent).toMatch(/loading price history/i);
+    expect(histBodies()).toHaveLength(0);
+  });
+
+  it("with history: hatched real candles on the left, a now / P0 divider and the 3 slots to its right", () => {
+    render({ history: ready(hist(23)) });
+    expect(histBodies()).toHaveLength(12); // the newest 12 of 23
+    expect(container.querySelector("[data-testid=history-note]")).toBeNull();
+    const divider = container.querySelector("[data-testid=now-divider]") as Element;
+    const dx = num(divider.querySelector("line"), "x1");
+    expect(divider.textContent).toMatch(/now/i);
+    for (const b of histBodies()) {
+      expect(num(b, "x") + num(b, "width")).toBeLessThan(dx);
+      expect(b.getAttribute("fill")).toMatch(/^url\(#hatch-(up|down)-/); // same hatch family as the drawn candles
+    }
+    for (const h of container.querySelectorAll("[data-handle]")) expect(num(h, "cx") - 8).toBeGreaterThan(dx); // every handle right of the divider
+    // the P0 baseline crosses both areas
+    const base = container.querySelector("line.baseline") as Element;
+    expect(num(base, "x1")).toBeLessThan(num(histBodies()[0] ?? null, "x"));
+    expect(num(base, "x2")).toBeGreaterThan(num(container.querySelector('[data-handle="7"]'), "cx"));
+    expect(container.textContent).toMatch(/real data/i);
+    expect(container.textContent).not.toMatch(/\$|USD/);
+  });
+
+  it("shows fewer candles on a narrow screen", () => {
+    render({ history: ready(hist(23)), narrow: true });
+    expect(histBodies()).toHaveLength(6);
+  });
+
+  it("expands the y range to the history but the handles keep their drawing bounds", () => {
+    render({ T: 9, history: ready([{ close: 120, high: 150, low: -40 }, { close: 0, high: 5, low: -300 }]) });
+    const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent ?? "");
+    const top = axis.find((t) => /^\+\d+ bp$/.test(t)) as string;
+    expect(Number(top.slice(1, -3))).toBeGreaterThanOrEqual(300);
+    // everything drawn stays inside the svg
+    for (const b of histBodies()) expect(num(b, "y")).toBeGreaterThanOrEqual(0);
+    for (const l of container.querySelectorAll("line.hist-wick")) {
+      for (const a of ["y1", "y2"]) expect(num(l, a)).toBeGreaterThanOrEqual(0), expect(num(l, a)).toBeLessThanOrEqual(320);
+    }
+    // the sliders still stop at +-45 (5 * T)
+    const slider = container.querySelector('[data-handle="0"]') as Element;
+    expect(slider.getAttribute("aria-valuemax")).toBe("45");
+    expect(slider.getAttribute("aria-valuemin")).toBe("-45");
+    for (let i = 0; i < 20; i++) act(() => void slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true })));
+    expect(container.querySelector('[data-field="c1-close"]')?.textContent).toBe("45");
+    expect(slider.getAttribute("aria-valuenow")).toBe("45");
+  });
+
+  describe("pointer drags map through the displayed range and clamp to the drawing bound", () => {
+    const drag = (clientY: number) => {
+      const svg = container.querySelector("svg.chart") as SVGSVGElement;
+      svg.getBoundingClientRect = () => ({ top: 0, left: 0, right: 520, bottom: 320, width: 520, height: 320, x: 0, y: 0, toJSON: () => ({}) });
+      const handle = container.querySelector('[data-handle="0"]') as SVGElement;
+      (handle as unknown as { setPointerCapture: () => void }).setPointerCapture = () => undefined;
+      const fire = (type: string) => act(() => void handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY })));
+      fire("pointerdown");
+      fire("pointermove");
+      fire("pointerup");
+      return container.querySelector('[data-field="c1-close"]')?.textContent;
+    };
+    // T = 9: drawing bound 45; this history needs 300 bp, so the displayed range is 331 (300 + 10% + 1).
+    const tall = ready([{ close: 120, high: 150, low: -40 }, { close: 0, high: 5, low: -300 }]);
+
+    it("a pointer at the y of +45 bp on the 331 bp axis gives 45 (a mapping through the 45 bp axis would give about 6)", () => {
+      render({ T: 9, history: tall });
+      expect(drag(140.4)).toBe("45");
+    });
+    it("a pointer far above the chart is clamped to the drawing bound 45, not to the displayed range 331", () => {
+      render({ T: 9, history: tall });
+      expect(drag(0)).toBe("45");
+    });
+    it("a pointer below the chart is clamped to -45", () => {
+      render({ T: 9, history: tall });
+      expect(drag(320)).toBe("-45");
+    });
+    it("without history the mapping is the old one: the y of +20 bp on the 45 bp axis gives 20", () => {
+      render({ T: 9 });
+      expect(drag(16 + (25 / 90) * 288)).toBe("20");
+    });
+  });
+
+  it("the stale 'history is not shown yet' hint is gone", () => {
+    render({ history: ready(hist(5)) });
+    expect(container.textContent).not.toMatch(/not shown yet/i);
+    render({});
+    expect(container.textContent).not.toMatch(/not shown yet/i);
+  });
+
+  it("keeps one slider per handle with history, 9 in all", () => {
+    render({ history: ready(hist(14)) });
+    expect(container.querySelectorAll('[role="slider"]')).toHaveLength(9);
+  });
+});

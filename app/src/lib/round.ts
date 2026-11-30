@@ -118,6 +118,29 @@ export function actionFor(phase: Phase): PhaseAction {
   }
 }
 
+/**
+ * Where the home page's primary button goes in each phase; every phase has a working target. The entry panel with
+ * the relay and manual reveal lives on /draw, the refund and result claims on /reveal.
+ */
+export function actionHref(phase: Phase): "/draw" | "/market" | "/reveal" {
+  switch (phase) {
+    case "commit":
+    case "reveal":
+      return "/draw";
+    case "market":
+      return "/market";
+    case "play":
+    case "settled":
+    case "void":
+      return "/reveal";
+  }
+}
+
+/** The home page always links to /draw: "Draw now" while the commit window is open, "Practice drawing" otherwise (also with no readable round). */
+export function drawLinkLabel(phase: Phase | undefined): string {
+  return phase === "commit" ? "Draw now" : "Practice drawing";
+}
+
 /** Seconds before a phase boundary at which the UI warns that the window is about to close. */
 export const CLOSING_THRESHOLD_SEC = 6;
 

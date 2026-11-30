@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   CLOSING_THRESHOLD_SEC,
   actionFor,
+  actionHref,
+  drawLinkLabel,
   countdownAt,
   deriveRound,
   isClosing,
@@ -215,5 +217,24 @@ describe("market hint", () => {
     const hint = actionFor("market").hint;
     expect(hint).toMatch(/quorum/i);
     expect(hint).not.toMatch(/place a/i);
+  });
+});
+
+describe("drawLinkLabel", () => {
+  it("is Draw now in the commit phase and Practice drawing in every other state", () => {
+    expect(drawLinkLabel("commit")).toBe("Draw now");
+    for (const p of ["reveal", "market", "play", "settled", "void", undefined] as const) expect(drawLinkLabel(p)).toBe("Practice drawing");
+  });
+});
+
+describe("actionHref", () => {
+  it("gives every phase a working page for the primary button", () => {
+    expect(actionHref("commit")).toBe("/draw");
+    expect(actionHref("reveal")).toBe("/draw"); // the entry panel with the reveal controls is on the draw page
+    expect(actionHref("market")).toBe("/market");
+    expect(actionHref("play")).toBe("/reveal");
+    expect(actionHref("settled")).toBe("/reveal");
+    expect(actionHref("void")).toBe("/reveal"); // the refund claim is on the reveal page
+    for (const p of ["commit", "reveal", "market", "play", "settled", "void"] as const) expect(actionHref(p)).toMatch(/^\/(draw|market|reveal)$/);
   });
 });

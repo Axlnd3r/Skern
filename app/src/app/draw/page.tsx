@@ -15,6 +15,8 @@ import { isBusy } from "@/lib/marketTx";
 import { PRACTICE_ROUND, flatBaseline } from "@/lib/path";
 import { commitPreflight } from "@/lib/player";
 import { formatCountdown, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
+import { useNarrowScreen } from "@/lib/useNarrowScreen";
+import { useRoundContext } from "@/lib/useRoundContext";
 import { useEntryActions, usePlayer } from "@/lib/useActions";
 
 /** Screen 2: Draw. A real commit when a round exists; the practice board (labeled, never committable) otherwise. */
@@ -26,6 +28,10 @@ export default function Draw() {
   const phase = round.status === "ready" ? round.phase : undefined;
   const liveId = params && phase && latest.id !== undefined ? latest.id : undefined;
   const live = liveId !== undefined && params !== undefined && phase !== undefined;
+
+  // Recent real candles for the chart (keeper context). Only for a live round; the practice round has none.
+  const history = useRoundContext(liveId);
+  const narrow = useNarrowScreen();
 
   const player = usePlayer(liveId);
   const actions = useEntryActions(liveId, player.address, player.refetch);
@@ -101,6 +107,8 @@ export default function Draw() {
           connected={player.connected}
           {...(blocked !== undefined ? { blocked } : {})}
           busy={isBusy(actions.tx)}
+          history={history}
+          narrow={narrow}
           onCommit={(path) => void actions.commit(path)}
         />
         {live && liveId !== undefined && phase ? (

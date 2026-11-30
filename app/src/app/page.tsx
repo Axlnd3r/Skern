@@ -7,12 +7,17 @@ import { Cloud, ScribbleCircle } from "@/components/doodle";
 import { PhaseSticker } from "@/components/doodle/PhaseSticker";
 import { PageHeader } from "@/components/PageHeader";
 import { PhaseTracker } from "@/components/PhaseTracker";
-import { actionFor, formatCountdown, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
+import { PlayerPanel } from "@/components/PlayerPanel";
+import { actionFor, actionHref, drawLinkLabel, formatCountdown, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
+import { usePlayer } from "@/lib/useActions";
 
 /** Screen 1: Today's Round. */
 export default function TodaysRound() {
   const latest = useLatestRoundId();
   const round = useRound(latest.id);
+  // Account and join live here too (no round id: only the registration and the balance are read).
+  const player = usePlayer(undefined);
+  const phase = round.status === "ready" ? round.phase : undefined;
 
   return (
     <main className="page">
@@ -50,6 +55,17 @@ export default function TodaysRound() {
         )}
       </section>
 
+      {/* The way to /draw never disappears: "Draw now" is in the card during the commit phase, otherwise it is practice. */}
+      {phase !== "commit" ? (
+        <Link href="/draw" className="btn link-btn">
+          {drawLinkLabel(phase)}
+        </Link>
+      ) : null}
+
+      <section className="card player-card">
+        <PlayerPanel player={player} />
+      </section>
+
       <Link href="/dashboard" className="btn link-btn">
         Gap Dashboard and replay
       </Link>
@@ -81,24 +97,9 @@ function RoundBody(props: {
       <Countdown text={terminal ? (props.phase === "void" ? "Void" : "Final") : formatCountdown(props.countdownSec)} />
       <PhaseTracker phase={props.phase} closing={props.closing} />
       <p className="hint">{action.hint}</p>
-      {/* Screens 2 to 4 are wired; the real commit and reveal transactions (and screen 5) are other tasks. */}
-      {props.phase === "commit" ? (
-        <Link href="/draw" className="btn primary link-btn">
-          {action.label}
-        </Link>
-      ) : props.phase === "market" ? (
-        <Link href="/market" className="btn primary link-btn">
-          {action.label}
-        </Link>
-      ) : props.phase === "play" || props.phase === "settled" ? (
-        <Link href="/reveal" className="btn primary link-btn">
-          {action.label}
-        </Link>
-      ) : (
-        <button type="button" className="btn primary" disabled title="This screen is not available yet">
-          {action.label}
-        </button>
-      )}
+      <Link href={actionHref(props.phase)} className="btn primary link-btn">
+        {props.phase === "commit" ? drawLinkLabel(props.phase) : action.label}
+      </Link>
       {props.phase !== "commit" && props.phase !== "market" ? (
         <Link href="/market" className="btn link-btn">
           Market and bets

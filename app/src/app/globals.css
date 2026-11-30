@@ -193,6 +193,10 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 /* The handle itself is an invisible, draggable, focusable circle on top of its mark; it draws only the focus/drag ring. */
 .chart .handle { fill: transparent; stroke: none; cursor: ns-resize; touch-action: none; }
 .chart .handle:focus-visible, .chart .handle.active { stroke: var(--blue); stroke-width: 3; }
+/* Recent real candles (draw chart): the same hatching as the drawn candles, but thin lines in the muted ink. */
+.chart .hist-wick { stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
+.chart .hist-body { stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
+.chart .now-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
 /* Short hand-written notes inside a chart (decorative, aria-hidden): the hand face, a few words only. */
 .chart .chart-note { fill: var(--ink); font-family: var(--f-hand); font-size: 20px; pointer-events: none; }
 .chart .leader { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 3; stroke-linecap: round; pointer-events: none; }
@@ -356,6 +360,27 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .reveal [data-score-human] { color: var(--blue); }
 .reveal [data-score-agent] { color: var(--ochre-ink); }
 .replay { display: grid; gap: 8px; }
+
+/* Site navigation: ink-outlined chips; the current page is highlighted (and marked with aria-current). */
+.top nav { flex: 1 0 100%; }
+.nav-bar { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.nav-bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-btn);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+}
+.nav-bar a[aria-current="page"] { background: var(--hilite); box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Narrow phones: tighter padding, nothing wider than the viewport. */
 @media (max-width: 420px) {
