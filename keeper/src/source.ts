@@ -8,7 +8,7 @@
 // Licensing: provider data may not be redistributed. Only integer bp moves relative to P0 leave this module
 // (candles, T). Raw prices are never logged and never put into a source URL.
 import { toBps, computeT } from "./t";
-import { buildCandles, type Bar, type CandleSource } from "./candles";
+import { MIN_LAST_SAMPLES, buildCandles, candleFromSamples, type Bar, type CandleSource } from "./candles";
 import type { RoundConfig } from "./rounds";
 import type { Candle, Path } from "../../shared/score";
 
@@ -106,17 +106,63 @@ export function barsToCandles(bars: readonly Bar[], p0: bigint, startTs: number,
   }
   const widened = path.map((c, i) => {
     const from = startTs + i * intervalSec;
-    const to = from + intervalSec;
-    let high = c.high;
-    let low = c.low;
-    for (const b of inside) {
-      if (b.t < from || b.t >= to) continue;
-      high = Math.max(high, toBps(b.high, p0f));
-      low = Math.min(low, toBps(b.low, p0f));
-    }
-    return { close: c.close, high, low };
+    return widenWithBars(c, inside, from, from + intervalSec, p0f);
   });
   return [widened[0], widened[1], widened[2]] as unknown as Path;
+}
+
+/** `c` with high/low widened by the bar highs/lows of the bars that start in `[from, to)` (widening keeps it valid). */
+function widenWithBars(c: Candle, bars: readonly Bar[], from: number, to: number, p0f: number): Candle {
+  let high = c.high;
+  let low = c.low;
+  for (const b of bars) {
+    if (b.t < from || b.t >= to) continue;
+    high = Math.max(high, toBps(b.high, p0f));
+    low = Math.min(low, toBps(b.low, p0f));
+  }
+  return { close: c.close, high, low };
+}
+
+/** A real candle for the live endpoint: `open_1 = 0`, `open_i = close_(i-1)`, all int bp relative to P0. */
+export interface LiveCandle extends Candle {
+  open: number;
+  /** True once the candle equals what `barsToCandles` (so `postCandles`) will produce for it. */
+  complete: boolean;
+}
+
+/**
+ * The real candles of a round as far as the one-minute `bars` reach at `nowSec`, for `GET /live/:id`. Same window,
+ * same bar filter, same per-candle aggregation (`candleFromSamples`) and same widening as `barsToCandles`, so a
+ * `complete` candle is exactly the candle `postCandles` posts. A candle that has bars but is still forming (or whose
+ * data may still arrive: it ended less than `delaySec` ago, the loop's `dataDelaySec`) has `complete: false` and is
+ * built from the bars there are; the list stops at the first candle with no bar yet. A candle is complete only when
+ * every earlier one is, its interval ended `delaySec` ago and it holds at least 5 bars (the settlement minimum).
+ * Throws `DataError` (BAD_DATA) on an invalid bar, like `barsToCandles`.
+ */
+export function liveCandles(bars: readonly Bar[], p0: bigint, startTs: number, intervalSec: number, nowSec: number, delaySec: number): LiveCandle[] {
+  const p0f = p0ToFloat(p0);
+  if (startTs % BAR_SEC !== 0 || intervalSec % BAR_SEC !== 0) {
+    throw new DataError("BAD_DATA", "the candle window is not aligned to the one-minute bar grid");
+  }
+  const end = startTs + 3 * intervalSec;
+  const inside = bars.filter((b) => b.t >= startTs && b.t + BAR_SEC <= end && b.t + BAR_SEC <= nowSec);
+  for (const b of inside) checkBar(b);
+  const samples = inside.map((b) => ({ t: b.t + BAR_SEC - 1, p: toBps(b.close, p0f) })).sort((a, b) => a.t - b.t);
+  const out: LiveCandle[] = [];
+  let open = 0; // open_1 = P0 = 0 bp
+  let prevComplete = true;
+  for (let i = 0; i < 3; i++) {
+    const from = startTs + i * intervalSec;
+    const to = from + intervalSec;
+    const inInterval = samples.filter((s) => s.t >= from && s.t < to);
+    if (inInterval.length === 0) break;
+    const c = widenWithBars(candleFromSamples(inInterval, open), inside, from, to, p0f);
+    const complete: boolean = prevComplete && to + delaySec <= nowSec && inInterval.length >= MIN_LAST_SAMPLES;
+    out.push({ open, close: c.close, high: c.high, low: c.low, complete });
+    prevComplete = complete;
+    open = c.close;
+  }
+  return out;
 }
 
 /** Close of the last bar of every COMPLETE `intervalSec` bucket before `now`, oldest first. */

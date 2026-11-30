@@ -29,7 +29,7 @@ const INT32_MIN = -2147483648;
 const INT32_MAX = 2147483647;
 /** Anything above this is certainly a millisecond timestamp (year 5138 in seconds). */
 const MAX_SECONDS_TS = 100_000_000_000;
-const MIN_LAST_SAMPLES = 5;
+export const MIN_LAST_SAMPLES = 5;
 
 /**
  * Builds the 3 real candles from samples.
@@ -74,21 +74,35 @@ export function buildCandles(samples: { t: number; p: number }[], startTs: numbe
     if (inside.length < MIN_LAST_SAMPLES) {
       throw new Error(`buildCandles: interval ${i + 1} has ${inside.length} samples, need at least ${MIN_LAST_SAMPLES}`);
     }
-    let sum = 0n;
-    for (const s of inside.slice(-MIN_LAST_SAMPLES)) sum += BigInt(s.p);
-    const close = Number(roundDiv(sum, BigInt(MIN_LAST_SAMPLES)));
-    let high = Math.max(open, close);
-    let low = Math.min(open, close);
-    for (const s of inside) {
-      if (s.p > high) high = s.p;
-      if (s.p < low) low = s.p;
-    }
-    out.push({ close, high, low });
-    open = close;
+    const c = candleFromSamples(inside, open);
+    out.push(c);
+    open = c.close;
   }
   const path = [out[0] as Candle, out[1] as Candle, out[2] as Candle] as const;
   if (!isValid(path)) throw new Error("buildCandles: internal error, built candles are not valid");
   return path;
+}
+
+/**
+ * The per-candle aggregation shared by `buildCandles` (settlement) and the live endpoint: `samples` are the samples
+ * of ONE interval, ordered by `t` (at least one), `open` is the candle's open in bp. `close` = round(mean of the last
+ * 5 samples) and high/low = extremes of the samples widened to include open and close. With 5 or more samples this
+ * is exactly the settlement rule; with 1-4 samples (a candle still forming, live endpoint only) the mean is taken
+ * over the samples there are.
+ */
+export function candleFromSamples(samples: readonly { p: number }[], open: number): Candle {
+  if (samples.length === 0) throw new Error("candleFromSamples: need at least one sample");
+  const last = samples.slice(-MIN_LAST_SAMPLES);
+  let sum = 0n;
+  for (const s of last) sum += BigInt(s.p);
+  const close = Number(roundDiv(sum, BigInt(last.length)));
+  let high = Math.max(open, close);
+  let low = Math.min(open, close);
+  for (const s of samples) {
+    if (s.p > high) high = s.p;
+    if (s.p < low) low = s.p;
+  }
+  return { close, high, low };
 }
 
 /** round-half-up of a / b for b > 0 (a may be negative), integer only. */

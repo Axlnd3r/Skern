@@ -6,6 +6,9 @@
 //   GET  /health
 //   GET  /context/:id   the RoundContext (ticker, T, candleCount, recentCandlesBp) for house agents; see `contextOf`.
 //                       Memory only: no chain read, no provider call. 400 malformed id, 404 unknown round.
+//   GET  /live/:id      the real candles so far (bp relative to P0), see live.ts and `liveOf`. At most one provider call
+//                       per round per minute however many clients poll. 404 unknown round or before marketEnd,
+//                       503 when the feed failed and nothing is cached.
 //
 // Trade-off (accepted in D1): the keeper sees a human's path from the moment it is submitted, before the
 // reveal window. A request that arrives during the commit window is verified and QUEUED (202); the queue is
@@ -30,6 +33,7 @@ import type { RoundContext } from "../../agents/src/house/types";
 import { hashPath } from "../../agents/src/salt";
 import { isValid, type Candle, type Path } from "../../shared/score";
 import type { Mutex } from "./lock";
+import type { LiveResponse, LiveResult } from "./live";
 import { arenaAbi, revertName, shortMessage, type KeeperDeps } from "./rounds";
 import { StateError, writeFileAtomic } from "./state";
 
@@ -274,6 +278,14 @@ export interface RelayOptions {
    * does not exist (404 NOT_FOUND).
    */
   contextOf?: (id: bigint) => RoundContext | undefined;
+  /**
+   * Source of `GET /live/:id` (see `createLiveService`). It may call the feed but must cache (one call per round per
+   * minute) and never throw for a feed error. Without it the route does not exist (404 NOT_FOUND).
+   */
+  liveOf?: (id: bigint) => Promise<LiveResult>;
+  /** Live requests per client IP: sustained per minute (default 60) and burst (default 10). Separate from the others. */
+  livePerMin?: number;
+  liveBurst?: number;
   /** Context requests per client IP: sustained per minute (default 60) and burst (default 10). Separate from the reveal limit. */
   contextPerMin?: number;
   contextBurst?: number;
@@ -285,7 +297,7 @@ export interface RelayResponse {
   status: number;
   body: { ok: boolean; code: string; message: string; tx?: string };
   /** Set by a successful `GET /context/:id`: the JSON sent on the wire INSTEAD of `body` (exactly a `RoundContext`). */
-  json?: RoundContext;
+  json?: RoundContext | LiveResponse;
 }
 
 export interface RelayRequest {
@@ -371,6 +383,7 @@ export function createRelay(opts: RelayOptions): Relay {
   };
   const allow = perIpLimiter(ratePerMin, burst);
   const allowContext = perIpLimiter(opts.contextPerMin ?? 60, opts.contextBurst ?? 10);
+  const allowLive = perIpLimiter(opts.livePerMin ?? 60, opts.liveBurst ?? 10);
   // The global bucket is charged only for a request that passed strict parsing and `isValid`, so junk from a few
   // clients cannot use up the budget of real reveals (the per-client bucket above already limits junk).
   const allowGlobal = (): boolean => take(globalBucket, globalPerMin, globalPerMin);
@@ -611,12 +624,31 @@ export function createRelay(opts: RelayOptions): Relay {
     return { status: 200, body: { ok: true, code: "OK", message: "ok" }, json: ctx };
   }
 
+  // -------- live candles (cached read of the feed)
+  async function live(req: RelayRequest): Promise<RelayResponse> {
+    if (req.method !== "GET") return res(405, false, "METHOD_NOT_ALLOWED", "use GET");
+    if (!allowLive(req.ip)) return res(429, false, "RATE_LIMITED", "too many requests");
+    const raw = req.path.slice("/live/".length);
+    if (!/^[1-9][0-9]{0,18}$/.test(raw)) return res(400, false, "BAD_REQUEST", "id must be a positive decimal integer");
+    let out: LiveResult;
+    try {
+      out = await (opts.liveOf as (id: bigint) => Promise<LiveResult>)(BigInt(raw));
+    } catch {
+      return res(500, false, "INTERNAL", "internal error");
+    }
+    if (out.kind === "unknown") return res(404, false, "UNKNOWN_ROUND", "no such round");
+    if (out.kind === "not_started") return res(404, false, "NOT_STARTED", "the market of this round has not ended yet");
+    if (out.kind === "unavailable") return res(503, false, "FEED_UNAVAILABLE", "live candles are not available right now, retry shortly");
+    return { status: 200, body: { ok: true, code: "OK", message: "ok" }, json: out.data };
+  }
+
   // -------- request routing (no sockets)
   async function handle(req: RelayRequest): Promise<RelayResponse> {
     if (req.path === "/health") {
       return req.method === "GET" ? res(200, true, "OK", "ok") : res(405, false, "METHOD_NOT_ALLOWED", "use GET");
     }
     if (opts.contextOf && req.path.startsWith("/context/")) return context(req);
+    if (opts.liveOf && req.path.startsWith("/live/")) return live(req);
     if (req.path !== "/reveal") return res(404, false, "NOT_FOUND", "unknown path");
     if (req.method !== "POST") return res(405, false, "METHOD_NOT_ALLOWED", "use POST");
     if (!allow(req.ip)) return res(429, false, "RATE_LIMITED", "too many requests"); // per client; the global bucket is charged in `reveal`
@@ -658,13 +690,14 @@ export function createRelay(opts: RelayOptions): Relay {
 
   const onRequest = (rq: IncomingMessage, rs: ServerResponse): void => {
     const path = (rq.url ?? "").split("?")[0] ?? "";
-    const isContextPath = opts.contextOf !== undefined && path.startsWith("/context/");
-    if (rq.method === "OPTIONS" && (path === "/reveal" || isContextPath)) {
+    const isGetPath =
+      (opts.contextOf !== undefined && path.startsWith("/context/")) || (opts.liveOf !== undefined && path.startsWith("/live/"));
+    if (rq.method === "OPTIONS" && (path === "/reveal" || isGetPath)) {
       const origin = rq.headers.origin;
       const headers: Record<string, string> = { "content-length": "0" };
       if (origin && allowOrigins.has(origin)) {
         headers["access-control-allow-origin"] = origin;
-        headers["access-control-allow-methods"] = isContextPath ? "GET, OPTIONS" : "POST, OPTIONS";
+        headers["access-control-allow-methods"] = isGetPath ? "GET, OPTIONS" : "POST, OPTIONS";
         headers["access-control-allow-headers"] = "content-type";
         headers["access-control-max-age"] = "600";
         headers.vary = "Origin";
