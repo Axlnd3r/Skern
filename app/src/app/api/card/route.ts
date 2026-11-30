@@ -139,7 +139,7 @@ function card(p: CardParams): ReactElement {
           h({ fontFamily: DISPLAY, fontSize: 150, lineHeight: 1.05, color: C.blue }, String(p.me)),
           h({ fontSize: 38, fontWeight: 700, lineHeight: 1.2, color: win ? C.green : C.ink }, nearMissLine(p.me, p.agent)),
           p.base !== undefined ? h({ fontSize: 26, lineHeight: 1.3, color: C.muted, marginTop: 6 }, baselineLine(p.me, p.base)) : h({}),
-          h({ fontSize: 22, lineHeight: 1.3, color: C.muted, marginTop: 6 }, "Scores are 0..100. Moves are measured in basis points from P0."),
+          h({ fontSize: 22, lineHeight: 1.3, color: C.muted, marginTop: 6 }, "Scores are 0..100. Moves are measured in percent from P0."),
           h({ fontSize: 22, fontWeight: 700, lineHeight: 1.3, color: C.ochreInk, marginTop: 4 }, cardVerifyLine(p.round)),
         ),
         h(

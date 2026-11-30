@@ -10,8 +10,30 @@ import { keeperGetJson, type KeeperDeps } from "./keeperGet";
 
 export type HistoryCandle = { close: number; high: number; low: number };
 
-/** What the app keeps of the context: the history (the chain's own T is used for the round, never this one). */
-export type RoundContextView = { T: number; history: HistoryCandle[] };
+/** Optional timing metadata the keeper may add (Task 24). Each field is validated on its own; an invalid one is dropped. */
+export type ContextMeta = {
+  /** Candle length in seconds (60..86400). */
+  candleSec?: number;
+  /** Unix seconds: the end of the last history candle = the round's P0 time (already shifted to "now" in a replay). */
+  historyEndTs?: number;
+  /** "replay": a past session shifted to now. "live": the market as it is. */
+  mode?: "live" | "replay";
+};
+
+/** What the app keeps of the context: the history (the chain's own T is used for the round, never this one) and the optional metadata. */
+export type RoundContextView = { T: number; history: HistoryCandle[] } & ContextMeta;
+
+export const MIN_CANDLE_SEC = 60;
+export const MAX_CANDLE_SEC = 86_400;
+
+/** The optional fields, each checked alone: a bad one is left out, the context stays usable. */
+export function parseContextMeta(o: Record<string, unknown>): ContextMeta {
+  const meta: ContextMeta = {};
+  if (isInt(o.candleSec) && o.candleSec >= MIN_CANDLE_SEC && o.candleSec <= MAX_CANDLE_SEC) meta.candleSec = o.candleSec;
+  if (isInt(o.historyEndTs) && o.historyEndTs >= 0) meta.historyEndTs = o.historyEndTs;
+  if (o.mode === "live" || o.mode === "replay") meta.mode = o.mode;
+  return meta;
+}
 
 /** At most this many candles are accepted (the keeper stores about 23). */
 export const MAX_HISTORY = 60;
@@ -45,7 +67,7 @@ export function parseRoundContext(raw: unknown): RoundContextView | null {
     if (c === null) return null;
     history.push(c);
   }
-  return { T: o.T, history };
+  return { T: o.T, history, ...parseContextMeta(o) };
 }
 
 export type ContextDeps = KeeperDeps;
@@ -58,4 +80,18 @@ export async function fetchRoundContext(deps: ContextDeps, id: bigint): Promise<
 }
 
 /** What the draw chart is told about the history: still loading, not available (no round, keeper down, 404, bad data), or ready. */
-export type HistoryState = { status: "loading" } | { status: "unavailable" } | { status: "ready"; history: HistoryCandle[] };
+export type HistoryState =
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | ({ status: "ready"; history: HistoryCandle[] } & ContextMeta);
+
+/** The ready state for a validated context: the history and the metadata the keeper sent (T is not kept: the chain's T is used). */
+export function readyState(ctx: RoundContextView): HistoryState {
+  return {
+    status: "ready",
+    history: ctx.history,
+    ...(ctx.candleSec !== undefined ? { candleSec: ctx.candleSec } : {}),
+    ...(ctx.historyEndTs !== undefined ? { historyEndTs: ctx.historyEndTs } : {}),
+    ...(ctx.mode !== undefined ? { mode: ctx.mode } : {}),
+  };
+}

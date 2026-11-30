@@ -3,6 +3,7 @@ import { DIVIDER_X, LEFT_X, PAD, SLOT_X_HISTORY, VIEW_H, VIEW_W, displayBound, h
 import type { LiveCandle } from "@/lib/live";
 import type { OwnPath, RealCandles } from "@/lib/liveResult";
 import { bpToY } from "@/lib/path";
+import { formatPercent } from "@/lib/percent";
 import type { HistoryState } from "@/lib/roundContext";
 import { bodyFill, HatchDefs, hatchIds } from "./ChartHatch";
 import { SERIES_COLOR } from "./PathChart";
@@ -57,17 +58,17 @@ export function ResultChart({ T, history, narrow = false, own, human, agent, rea
 
   return (
     <div>
-      <svg className="chart" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Your path, the consensus paths and the real candles so far, in basis points relative to P0">
+      <svg className="chart" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Your path, the consensus paths and the real candles so far, as percent moves relative to P0">
         <HatchDefs ids={hatch} />
         <line className="baseline" x1={LEFT_X} x2={VIEW_W - 10} y1={y(0)} y2={y(0)} />
         <text className="axis" x={LEFT_X} y={y(0) - 6}>
           P0
         </text>
         <text className="axis" x={LEFT_X} y={17}>
-          +{range} bp
+          {formatPercent(range)}
         </text>
         <text className="axis" x={LEFT_X} y={VIEW_H - 4}>
-          -{range} bp
+          {formatPercent(-range)}
         </text>
 
         {withHistory ? (

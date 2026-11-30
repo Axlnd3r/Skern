@@ -37,7 +37,7 @@ export default function Dashboard() {
         <Squiggle className="doodle-divider" size={132} />
         <p className="muted">
           Human consensus score against Agent consensus score for each settled round on Base Sepolia, read from contract views
-          and reveal logs. Prices are shown only as basis point moves from P0.
+          and reveal logs. Prices are shown only as percent moves from P0.
         </p>
         <div className="row">
           <button type="button" className="btn" disabled={sample || history.isFetching || !configured} onClick={() => void history.refetch()}>

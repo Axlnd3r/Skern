@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_HISTORY, fetchRoundContext, parseRoundContext } from "./roundContext";
+import { MAX_HISTORY, fetchRoundContext, parseRoundContext, readyState } from "./roundContext";
 
 const good = {
   ticker: "AAPL",
@@ -74,6 +74,55 @@ describe("parseRoundContext", () => {
     });
     expect(v).toEqual({ T: 9, history: [{ close: 0, high: 1, low: -1 }] });
     expect(JSON.stringify(v)).not.toMatch(/187|price|p0/);
+  });
+});
+
+describe("parseRoundContext optional metadata (Task 24 fields)", () => {
+  const meta = { candleSec: 300, historyEndTs: 1_764_500_000, mode: "replay" };
+
+  it("keeps candleSec, historyEndTs and mode when valid", () => {
+    expect(parseRoundContext({ ...good, ...meta })).toEqual({ T: 9, history: good.recentCandlesBp, ...meta });
+    expect(parseRoundContext({ ...good, mode: "live" })?.mode).toBe("live");
+  });
+
+  it("without the fields the view has none of them (old keeper)", () => {
+    const v = parseRoundContext(good) as Record<string, unknown>;
+    for (const k of ["candleSec", "historyEndTs", "mode"]) expect(k in v, k).toBe(false);
+  });
+
+  it("an invalid optional field is dropped alone; the context and the other fields stay", () => {
+    const badCandle = [0, 59, 86_401, 5.5, "300", NaN, Infinity, null, -300, 2 ** 53];
+    for (const candleSec of badCandle) {
+      const v = parseRoundContext({ ...good, ...meta, candleSec });
+      expect(v, String(candleSec)).not.toBeNull();
+      expect(v && "candleSec" in v, String(candleSec)).toBe(false);
+      expect(v?.historyEndTs).toBe(meta.historyEndTs);
+      expect(v?.mode).toBe("replay");
+    }
+    const badTs = [-1, 1.5, "1764500000", NaN, Infinity, null, 2 ** 53];
+    for (const historyEndTs of badTs) {
+      const v = parseRoundContext({ ...good, ...meta, historyEndTs });
+      expect(v, String(historyEndTs)).not.toBeNull();
+      expect(v && "historyEndTs" in v, String(historyEndTs)).toBe(false);
+      expect(v?.candleSec).toBe(300);
+    }
+    for (const mode of ["", "Replay", "LIVE", "demo", 1, null, {}, ["live"]]) {
+      const v = parseRoundContext({ ...good, ...meta, mode });
+      expect(v, JSON.stringify(mode)).not.toBeNull();
+      expect(v && "mode" in v, JSON.stringify(mode)).toBe(false);
+      expect(v?.candleSec).toBe(300);
+    }
+  });
+
+  it("accepts the range edges 60 and 86400", () => {
+    expect(parseRoundContext({ ...good, candleSec: 60 })?.candleSec).toBe(60);
+    expect(parseRoundContext({ ...good, candleSec: 86_400 })?.candleSec).toBe(86_400);
+  });
+
+  it("readyState carries the history and only the metadata that is present, never T", () => {
+    expect(readyState(parseRoundContext({ ...good, ...meta })!)).toEqual({ status: "ready", history: good.recentCandlesBp, ...meta });
+    expect(readyState(parseRoundContext(good)!)).toEqual({ status: "ready", history: good.recentCandlesBp });
+    expect("T" in readyState(parseRoundContext(good)!)).toBe(false);
   });
 });
 

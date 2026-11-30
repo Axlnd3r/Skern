@@ -1,5 +1,6 @@
 import type { Candle } from "../../../shared/score";
 import { bpToY } from "@/lib/path";
+import { formatPercent } from "@/lib/percent";
 import { bodyFill, HatchDefs, hatchIds } from "./ChartHatch";
 
 const VIEW_W = 520;
@@ -40,13 +41,13 @@ export function PathChart({ bound, series, title }: { bound: number; series: rea
         <HatchDefs ids={hatch} />
         <line className="baseline" x1={0} x2={VIEW_W} y1={y(0)} y2={y(0)} />
         <text className="axis" x={4} y={y(0) - 4}>
-          P0 (0 bp)
+          P0 (0%)
         </text>
         <text className="axis" x={4} y={PAD + 10}>
-          +{bound} bp
+          {formatPercent(bound)}
         </text>
         <text className="axis" x={4} y={VIEW_H - 4}>
-          -{bound} bp
+          {formatPercent(-bound)}
         </text>
         {series.map((s) =>
           s.candles.map((c, i) => {

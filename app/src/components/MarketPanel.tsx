@@ -142,7 +142,7 @@ export function MarketPanelView(props: MarketPanelViewProps) {
         <PathChart
           bound={fitBound(series.map((s) => s.candles), props.T)}
           series={series}
-          title="Human and Agent consensus paths, in basis points from P0"
+          title="Human and Agent consensus paths, as percent moves from P0"
         />
       ) : (
         <p className="muted">Consensus paths are not frozen yet, so there is nothing to overlay.</p>

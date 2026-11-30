@@ -71,7 +71,7 @@ export function RevealPlayer(props: RevealPlayerProps) {
       <p className="muted" aria-live="polite">
         Candle {frame.step} of {STEP_COUNT} revealed
       </p>
-      <PathChart bound={bound} series={series} title="Consensus paths against the real candles, in basis points from P0" />
+      <PathChart bound={bound} series={series} title="Consensus paths against the real candles, as percent moves from P0" />
 
       <table className="values" aria-label="Scores">
         <thead>
@@ -131,8 +131,8 @@ export function RevealPlayer(props: RevealPlayerProps) {
       ) : null}
       {sourceHash ? (
         <p className="muted">
-          Real candles were posted on-chain by the project keeper (source hash {shortHash(sourceHash)}), shown as basis
-          point moves from P0.
+          Real candles were posted on-chain by the project keeper (source hash {shortHash(sourceHash)}), shown as percent
+          moves from P0.
         </p>
       ) : null}
 

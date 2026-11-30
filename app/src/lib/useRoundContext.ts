@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { keeperUrl } from "./chain";
-import { fetchRoundContext, type HistoryState } from "./roundContext";
+import { fetchRoundContext, readyState, type HistoryState } from "./roundContext";
 
 const RETRY_MS = 8_000;
 const MAX_ATTEMPTS = 4;
@@ -21,7 +21,7 @@ export function useRoundContext(id: bigint | undefined): HistoryState {
     const attempt = async (n: number) => {
       const ctx = await fetchRoundContext({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: keeperUrl, timeoutMs: 8_000 }, id);
       if (cancelled) return;
-      if (ctx !== null) return setState({ key, value: { status: "ready", history: ctx.history } });
+      if (ctx !== null) return setState({ key, value: readyState(ctx) });
       if (keeperUrl === undefined || n + 1 >= MAX_ATTEMPTS) return setState({ key, value: { status: "unavailable" } });
       timer = setTimeout(() => void attempt(n + 1), RETRY_MS);
     };

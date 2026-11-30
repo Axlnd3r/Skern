@@ -109,6 +109,8 @@ export default function Draw() {
           busy={isBusy(actions.tx)}
           history={history}
           narrow={narrow}
+          {...(live && params ? { ticker: tickerLabel(params.ticker) } : {})}
+          {...(live && round.countdownSec !== undefined ? { countdownSec: round.countdownSec } : {})}
           onCommit={(path) => void actions.commit(path)}
         />
         {live && liveId !== undefined && phase ? (

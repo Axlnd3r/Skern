@@ -64,7 +64,7 @@ describe("LiveResultView while the candles form", () => {
     expect(text("[data-testid=live-status]")).toMatch(/14:05 UTC/);
     const rows = [...container.querySelectorAll("[data-testid=live-facts] tbody tr")];
     expect(rows).toHaveLength(2);
-    expect(rows[0]?.textContent).toMatch(/1.*4.*3.*\+1.*same/);
+    expect(rows[0]?.textContent).toMatch(/1.*\+0\.04%.*\+0\.03%.*\+0\.01%.*same/);
     expect(rows[1]?.textContent).toMatch(/2 \(forming\)/);
     // the chart marks the forming real candle (dashed, no hatching) and says so
     const real = [...container.querySelectorAll('[data-series="real"]')];
@@ -151,6 +151,13 @@ describe("replay label and the rest of the text", () => {
     expect(t).toMatch(/0 to 100/);
     expect(t).toMatch(/baseline/);
     expect(t).toMatch(/reward/);
+  });
+  it("shows percent moves (axis, table, labels), never bp or a price", () => {
+    render({ live: liveOf([lc(0, 3, true), lc(3, 1, false)]) });
+    const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent ?? "");
+    expect(axis.some((t) => /^\+\d+\.\d{2}%$/.test(t))).toBe(true);
+    expect(axis.some((t) => /^-\d+\.\d{2}%$/.test(t))).toBe(true);
+    expect(container.textContent).not.toMatch(/bp|basis point/i);
   });
   it("shows bp only, never a price", () => {
     render({ live: liveOf([lc(0, 3, true), lc(3, 1, false)]) });

@@ -446,6 +446,16 @@ describe("palette contrast (WCAG 2.x)", () => {
     check("ink on ochre tag", token("--ink"), token("--ochre"), 4.5);
   });
 
+  it("the commit countdown reads on the card in both styles (red warning text is 4.5:1, not color alone)", () => {
+    expect(effective(".phase-clock").get("background")).toBe("var(--card)");
+    expect(effective(".phase-clock").get("color")).toBe("var(--ink)");
+    check("phase clock text", token("--ink"), card, 7);
+    expect(effective(".phase-clock.warn").get("color")).toBe("var(--red)");
+    expect(effective(".phase-clock.warn").get("background") ?? effective(".phase-clock").get("background")).toBe("var(--card)");
+    check("phase clock warning text", token("--red"), card, 4.5);
+    expect(effective(".phase-clock.warn").get("border-width")).toBe("4px"); // a thicker frame as well as the color
+  });
+
   it("prints the ratios when CONTRAST_REPORT is set", () => {
     // Self-contained: computes its own pairs, so it passes alone (-t) and does not depend on test order.
     const pairs: [string, string, string, number][] = [

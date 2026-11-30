@@ -4,6 +4,7 @@ import { useAccount } from "wagmi";
 import type { Path } from "../../../shared/score";
 import { useLive, type LiveState } from "@/lib/useLive";
 import { candleFacts, chooseReal, completeCount, deriveOwnPath, formatAsOf, scoreLine, type OwnPath } from "@/lib/liveResult";
+import { formatPercent } from "@/lib/percent";
 import type { HistoryState } from "@/lib/roundContext";
 import { useMyEntry } from "@/lib/useMyEntry";
 import { useNarrowScreen } from "@/lib/useNarrowScreen";
@@ -71,7 +72,7 @@ export function LiveResultView(props: LiveResultViewProps) {
       )}
 
       {facts.length > 0 ? (
-        <table className="values" aria-label="Your path against the real candles, in basis points relative to P0" data-testid="live-facts">
+        <table className="values" aria-label="Your path against the real candles, as percent moves relative to P0" data-testid="live-facts">
           <thead>
             <tr>
               <th>Candle</th>
@@ -88,9 +89,9 @@ export function LiveResultView(props: LiveResultViewProps) {
                   {f.n}
                   {f.forming ? " (forming)" : ""}
                 </td>
-                <td>{f.yourClose}</td>
-                <td>{f.realClose}</td>
-                <td>{f.diffBp > 0 ? `+${f.diffBp}` : f.diffBp}</td>
+                <td>{formatPercent(f.yourClose)}</td>
+                <td>{formatPercent(f.realClose)}</td>
+                <td>{formatPercent(f.diffBp)}</td>
                 <td>{f.direction === "same" ? "same" : "different"}</td>
               </tr>
             ))}

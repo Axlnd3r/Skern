@@ -63,10 +63,10 @@ describe("DrawChart commit button", () => {
     act(() => {
       handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }));
     });
-    const before = container.querySelector('[data-field="c1-close"]')?.textContent;
+    const before = container.querySelector('[data-field="c1-close"]')?.getAttribute("data-bp");
     expect(before).not.toBe("0");
     render({ simulated: false });
-    expect(container.querySelector('[data-field="c1-close"]')?.textContent).toBe(before);
+    expect(container.querySelector('[data-field="c1-close"]')?.getAttribute("data-bp")).toBe(before);
   });
 });
 
@@ -151,7 +151,7 @@ describe("DrawChart drawing", () => {
   it("the axis text says P0 only; the long wording is in the note below", () => {
     render();
     const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent);
-    expect(axis).toContain("P0 (0 bp)");
+    expect(axis).toContain("P0 (0%)");
     expect(axis.join(" ")).not.toMatch(/flat baseline/);
     expect(container.querySelector(".hint")?.textContent).toMatch(/flat baseline/);
   });
@@ -170,7 +170,7 @@ describe("DrawChart price history", () => {
       expect(container.querySelector("[data-testid=now-divider]")).toBeNull();
       expect(container.querySelector('[data-handle="0"]')?.getAttribute("cx")).toBe("200"); // SLOT_X[0] + DX.close
       expect(container.querySelector("[data-testid=history-note]")?.textContent).toMatch(/price history unavailable/i);
-      expect([...container.querySelectorAll("text.axis")].map((t) => t.textContent)).toContain("P0 (0 bp)");
+      expect([...container.querySelectorAll("text.axis")].map((t) => t.textContent)).toContain("P0 (0%)");
     }
   });
 
@@ -208,33 +208,34 @@ describe("DrawChart price history", () => {
   it("expands the y range to the history but the handles keep their drawing bounds", () => {
     render({ T: 9, history: ready([{ close: 120, high: 150, low: -40 }, { close: 0, high: 5, low: -300 }]) });
     const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent ?? "");
-    const top = axis.find((t) => /^\+\d+ bp$/.test(t)) as string;
-    expect(Number(top.slice(1, -3))).toBeGreaterThanOrEqual(300);
+    const top = axis.find((t) => /^\+\d+\.\d{2}%$/.test(t)) as string;
+    expect(Number(top.slice(1, -1))).toBeGreaterThanOrEqual(3); // 300 bp = 3.00%; shown as percent, never bp
+    expect(axis.some((t) => /\bbp\b/.test(t))).toBe(false);
     // everything drawn stays inside the svg
     for (const b of histBodies()) expect(num(b, "y")).toBeGreaterThanOrEqual(0);
     for (const l of container.querySelectorAll("line.hist-wick")) {
-      for (const a of ["y1", "y2"]) expect(num(l, a)).toBeGreaterThanOrEqual(0), expect(num(l, a)).toBeLessThanOrEqual(320);
+      for (const a of ["y1", "y2"]) expect(num(l, a)).toBeGreaterThanOrEqual(0), expect(num(l, a)).toBeLessThanOrEqual(342);
     }
     // the sliders still stop at +-45 (5 * T)
     const slider = container.querySelector('[data-handle="0"]') as Element;
     expect(slider.getAttribute("aria-valuemax")).toBe("45");
     expect(slider.getAttribute("aria-valuemin")).toBe("-45");
     for (let i = 0; i < 20; i++) act(() => void slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true })));
-    expect(container.querySelector('[data-field="c1-close"]')?.textContent).toBe("45");
+    expect(container.querySelector('[data-field="c1-close"]')?.getAttribute("data-bp")).toBe("45");
     expect(slider.getAttribute("aria-valuenow")).toBe("45");
   });
 
   describe("pointer drags map through the displayed range and clamp to the drawing bound", () => {
     const drag = (clientY: number) => {
       const svg = container.querySelector("svg.chart") as SVGSVGElement;
-      svg.getBoundingClientRect = () => ({ top: 0, left: 0, right: 520, bottom: 320, width: 520, height: 320, x: 0, y: 0, toJSON: () => ({}) });
+      svg.getBoundingClientRect = () => ({ top: 0, left: 0, right: 520, bottom: 342, width: 520, height: 342, x: 0, y: 0, toJSON: () => ({}) });
       const handle = container.querySelector('[data-handle="0"]') as SVGElement;
       (handle as unknown as { setPointerCapture: () => void }).setPointerCapture = () => undefined;
       const fire = (type: string) => act(() => void handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY })));
       fire("pointerdown");
       fire("pointermove");
       fire("pointerup");
-      return container.querySelector('[data-field="c1-close"]')?.textContent;
+      return container.querySelector('[data-field="c1-close"]')?.getAttribute("data-bp");
     };
     // T = 9: drawing bound 45; this history needs 300 bp, so the displayed range is 331 (300 + 10% + 1).
     const tall = ready([{ close: 120, high: 150, low: -40 }, { close: 0, high: 5, low: -300 }]);
@@ -267,5 +268,119 @@ describe("DrawChart price history", () => {
   it("keeps one slider per handle with history, 9 in all", () => {
     render({ history: ready(hist(14)) });
     expect(container.querySelectorAll('[role="slider"]')).toHaveLength(9);
+  });
+});
+
+describe("DrawChart commit countdown", () => {
+  const clock = () => container.querySelector("[data-testid=phase-clock]");
+  it("shows 'Commit closes in' with the shared mm:ss format next to the Commit button", () => {
+    render({ countdownSec: 125 });
+    expect(clock()?.textContent).toMatch(/Commit closes in\s+2:05/);
+    expect(clock()?.getAttribute("data-warn")).toBe("false");
+    const row = commitButton().closest(".row") as Element;
+    expect(clock()?.nextElementSibling).toBe(row); // directly before the button row
+  });
+  it("turns to the warning style under 20 seconds only", () => {
+    render({ countdownSec: 20 });
+    expect(clock()?.getAttribute("data-warn")).toBe("false");
+    render({ countdownSec: 19 });
+    expect(clock()?.getAttribute("data-warn")).toBe("true");
+    expect(clock()?.className).toContain("warn");
+    render({ countdownSec: 0 });
+    expect(clock()?.textContent).toMatch(/0:00/);
+  });
+  it("says 'Reveal closes in' during the reveal phase and shows no clock in other phases, practice or without a reading", () => {
+    render({ phase: "reveal", countdownSec: 61 });
+    expect(clock()?.textContent).toMatch(/Reveal closes in\s+1:01/);
+    render({ phase: "market", countdownSec: 61 });
+    expect(clock()).toBeNull();
+    render({ simulated: true, countdownSec: 61 });
+    expect(clock()).toBeNull();
+    render({});
+    expect(clock()).toBeNull();
+  });
+  it("has no animation of its own (reduced-motion safe)", () => {
+    const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
+    const rules = [...css.matchAll(/([^{}]*phase-clock[^{}]*)\{([^{}]*)\}/g)].map((m) => m[2]).join(" ");
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules).not.toMatch(/animation|transition/);
+  });
+});
+
+describe("DrawChart caption and time axis", () => {
+  const END = Date.UTC(2026, 10, 30, 14, 5, 0) / 1000;
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ close: (i % 5) * 3 - 4, high: (i % 5) * 3 + 3, low: (i % 5) * 3 - 9 }));
+  const hist = (extra: Record<string, unknown> = {}, n = 23) => ({ status: "ready", history: rows(n), ...extra }) as DrawChartProps["history"];
+  const text = (id: string) => container.querySelector(`[data-testid=${id}]`)?.textContent;
+  const ticks = (kind: string) => [...container.querySelectorAll(`[data-tick=${kind}]`)].map((t) => t.textContent);
+
+  it("states ticker, candle length and the UTC range, and the one-line instruction", () => {
+    render({ ticker: "AAPL", history: hist({ candleSec: 300, historyEndTs: END, mode: "live" }) });
+    expect(text("caption-title")).toBe("AAPL · 5-minute candles · last 12 candles up to now (13:05–14:05 UTC)");
+    expect(text("caption-instruction")).toBe("Draw where you think the next three 5-minute candles will go.");
+    expect(container.querySelector("[data-testid=caption-replay]")).toBeNull();
+  });
+  it("a replay says so, with the exact note and a visible label", () => {
+    render({ ticker: "AAPL", history: hist({ candleSec: 300, historyEndTs: END, mode: "replay" }) });
+    expect(text("caption-replay")).toContain("Replay of a past session, shifted to now — a mechanism demo, not a live prediction.");
+    expect(container.querySelector("[data-testid=caption-replay] .tag")?.textContent).toBe("replay");
+  });
+  it("counts the candles actually shown (6 on a narrow screen)", () => {
+    render({ ticker: "AAPL", narrow: true, history: hist({ candleSec: 300, historyEndTs: END }) });
+    expect(text("caption-title")).toContain("last 6 candles up to now (13:35–14:05 UTC)");
+  });
+  it("without the keeper's timing fields: no times, no replay note, no ticks", () => {
+    render({ ticker: "AAPL", history: hist() });
+    expect(text("caption-title")).toBe("AAPL · last 12 candles up to now");
+    expect(container.querySelector("[data-testid=caption-replay]")).toBeNull();
+    expect(container.querySelectorAll("[data-tick]")).toHaveLength(0);
+    expect(text("caption-instruction")).toBe("Draw where you think the next three candles will go.");
+  });
+  it("time ticks: close times under the history (stride keeps them apart) and +5m/+10m/+15m under the drawable candles", () => {
+    render({ history: hist({ candleSec: 300, historyEndTs: END }) });
+    expect(ticks("history")).toEqual(["13:35", "14:05"]); // 12 candles are 10 units apart: every 6th, so the labels do not touch
+    expect(ticks("future")).toEqual(["+5m", "+10m", "+15m"]);
+    render({ narrow: true, history: hist({ candleSec: 300, historyEndTs: END }) });
+    expect(ticks("history")).toEqual(["13:50", "14:05"]); // 6 candles: every 3rd
+    // the future ticks sit under the 3 slots, the history ticks left of the divider
+    const dx = Number(container.querySelector("[data-testid=now-divider] line")?.getAttribute("x1"));
+    for (const t of container.querySelectorAll("[data-tick=history]")) expect(Number(t.getAttribute("x"))).toBeLessThan(dx);
+    const slotX = [...container.querySelectorAll("[data-tick=future]")].map((t) => Number(t.getAttribute("x")));
+    expect(slotX.every((x) => x > dx)).toBe(true);
+  });
+  it("candleSec alone gives the future ticks, even without history; a practice board has the instruction only", () => {
+    render({ history: { status: "unavailable" } });
+    expect(container.querySelector("[data-testid=caption-title]")).toBeNull();
+    expect(text("caption-instruction")).toMatch(/^Draw where you think the next three candles will go\.$/);
+    expect(container.querySelectorAll("[data-tick]")).toHaveLength(0);
+  });
+  it("the tick row stays inside the svg viewBox", () => {
+    render({ history: hist({ candleSec: 300, historyEndTs: END }) });
+    const vb = (container.querySelector("svg.chart")?.getAttribute("viewBox") ?? "").split(" ").map(Number);
+    for (const t of container.querySelectorAll("[data-tick]")) expect(Number(t.getAttribute("y"))).toBeLessThan(vb[3] as number);
+  });
+});
+
+describe("DrawChart percent units", () => {
+  it("shows the table, the slider text and the axis in percent; the stored values stay int bp", () => {
+    render({ T: 9 });
+    const slider = container.querySelector('[data-handle="0"]') as Element;
+    for (let i = 0; i < 3; i++) act(() => void slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true })));
+    const cell = container.querySelector('[data-field="c1-close"]') as Element;
+    expect(cell.getAttribute("data-bp")).toBe("30");
+    expect(cell.textContent).toBe("+0.30%");
+    expect(container.querySelector('[data-field="c1-low"]')?.textContent).toBe("0.00%");
+    expect(slider.getAttribute("aria-valuetext")).toBe("+0.30%");
+    expect(slider.getAttribute("aria-valuenow")).toBe("30");
+    const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent);
+    expect(axis).toContain("+0.45%");
+    expect(axis).toContain("-0.45%");
+  });
+  it("no visible text says bp except the one unit note", () => {
+    render({ T: 9, history: { status: "ready", history: [{ close: 120, high: 150, low: -40 }, { close: 0, high: 5, low: -300 }] } });
+    const visible = (container.textContent ?? "").replace("1% = 100 bp", "");
+    expect(visible).not.toMatch(/bp|basis point/i);
+    expect(container.querySelector(".hint")?.textContent).toContain("1% = 100 bp");
+    expect(container.textContent).toMatch(/Handles stop at ±0\.45%/);
   });
 });

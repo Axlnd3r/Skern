@@ -80,7 +80,7 @@ export function ResultCard(props: ResultCardProps) {
 
       <p className="muted">
         Testnet, points only. The Agent consensus may include project-run agents, which are labeled{" "}
-        <span className="tag">{HOUSE_LABEL}</span>. Moves are shown in basis points from P0, never as prices.
+        <span className="tag">{HOUSE_LABEL}</span>. Moves are shown as percent from P0, never as prices.
       </p>
     </section>
   );

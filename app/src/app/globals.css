@@ -225,6 +225,17 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   font-size: 0.9rem;
   margin: 0 0 12px;
 }
+/* Draw screen: what the chart shows, and the clock to the end of the commit / reveal window next to the button. */
+.chart-caption { margin: 0 0 8px; }
+.chart-caption p { margin: 0 0 6px; }
+.caption-title { font-family: var(--f-body); font-weight: 700; font-size: 0.95rem; line-height: 1.35; }
+.caption-how { font-family: var(--f-body); color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+.phase-clock { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: var(--r-sm); background: var(--card); color: var(--ink); }
+.phase-clock-label { font-family: var(--f-body); font-weight: 600; font-size: 0.95rem; }
+.phase-clock-time { font-family: var(--f-display); font-size: 2.2rem; line-height: 1.1; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+/* Under 20 seconds: red ink, a thick red outline and a bold label (not color alone). No animation, so reduced motion needs nothing. */
+.phase-clock.warn { color: var(--red); border-color: var(--red); border-width: 4px; }
+.phase-clock.warn .phase-clock-label { font-weight: 800; }
 .link-btn { display: block; text-align: center; text-decoration: none; }
 .legend { list-style: none; display: flex; gap: 14px; padding: 0; margin: 10px 0 0; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); }
 .swatch { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 3px 1px 3px 1px; margin-right: 4px; vertical-align: -1px; }
