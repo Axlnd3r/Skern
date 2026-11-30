@@ -385,7 +385,46 @@ MCP tools: `list_rounds`, `get_round`, `get_consensus`, `submit_path`, `get_my_r
 
 **Gate:** needs the user's explicit yes before any deploy that is publicly reachable or any server rental (rule 8). Keys live only in host secrets, never in the repo.
 
+### Task 21: Demo UX pass: navigation, join anywhere, MetaMask errors, price history on the draw chart (added 2026-11-30)
+
+**Why:** the rehearsal round on 2026-11-30 (round #1, replay mode) showed that a new player cannot find the join button (it exists only on `/draw`, and the home page links to `/draw` only during the commit phase), that MetaMask's error 4100 ("The requested method and/or account has not been authorized by the user") is shown raw, and that drawing 3 future candles without the candles before them is hard to understand. The user asked for a TradingView-like chart: the recent real candles on the left, the 3 candles to draw on the right of the last one.
+
+**Files:** `app/src/` only (components, app pages, lib) and their tests. No contract, keeper or shared change.
+
+**Interfaces:** Consumes the keeper endpoint `GET {keeperUrl}/context/:id` (keeper/src/relay.ts, CORS for origins in `RELAY_ALLOW_ORIGIN`), shape `RoundContext` in `agents/src/house/types.ts`: `{ ticker, T, candleCount: 3, recentCandlesBp: {close, high, low}[] }`, ints in bp relative to P0, oldest first; the last history close is the round's P0 (0 bp) up to rounding; each history candle's open is the previous candle's close (the first one has no open: draw it from its own close or omit its body).
+
+- [ ] **Step 1: Navigation.** A small nav on every page (Home, Draw, Market, Reveal and result, Dashboard), keyboard accessible, fits 360 px, in the semi-doodle style. The home page always offers a way to `/draw`: "Draw now" in the commit phase, "Practice drawing" otherwise.
+- [ ] **Step 2: Join anywhere.** The "Your account" panel (join as human, points balance) is also on the home page, using the same `PlayerPanel`/`deriveJoin` logic (no copy of the logic).
+- [ ] **Step 3: Wallet error messages.** Map EIP-1193 code 4100 (unauthorized) and 4001 (user rejected) to plain-English guidance, for example "This account is not connected to this site in your wallet. Disconnect, then connect again and pick this account." Every wallet action (join, commit, reveal, claim, bet) uses the mapping. Tests pin both codes.
+- [ ] **Step 4: Price history on the draw chart.** When a live round exists and the keeper context loads, the draw chart shows the recent history candles (hatched bodies like the drawn ones but visually quieter, real-data label) on the left, a "now / P0" divider, and the 3 drawable slots right of it. The y range covers both the history and the existing drawing bounds (`boundsForT`) so nothing is clipped; handle drag rules and `handlesToPath` stay unchanged and keep passing their property tests. Without context (keeper down, 404, practice round) the chart looks exactly as today plus a short muted note ("price history unavailable"). Show only bp moves relative to P0, never a price (D4/D5). Replay rounds say "replay" next to the history. Mobile 360 px stays usable (history may be fewer candles on narrow screens).
+- [ ] **Step 5:** Update the stale hint "Price history is not shown yet" accordingly. All app tests pass (`cd app && pnpm test`), `pnpm lint` and `pnpm build` clean. Commit `feat(app): nav, join on home, wallet error guidance, price history on the draw chart (Task 21)`.
+
+### Task 22: Keeper live candles endpoint (added 2026-11-30)
+
+**Why:** after the market closes the round's 3 real candles form over 15 minutes, but the app shows nothing until `postCandles` settles the round. The user wants to watch the real candles grow next to their drawing in real time.
+
+**Files:** `keeper/src/` (relay.ts or a new live.ts, demo.ts wiring) and `keeper/test/`.
+
+**Interfaces:** New `GET /live/:id` on the relay server, same CORS rules as `/context/:id` (GET, OPTIONS). Response `{ id, ticker, mode: "live" | "replay", candleSec, marketEnd, candlesEnd, asOf, candles: {open, close, high, low, complete: boolean}[] }` with at most 3 entries, ints in bp relative to the round's P0, built by the same candle-building code the keeper uses for `postCandles` (no second implementation), so the final complete candles equal what is posted on chain. 404 for an unknown round or before `marketEnd`. Provider budget: at most one feed call per round per 60 s regardless of how many browsers poll (cache the last result; serve it with `asOf`); feed errors keep serving the last cached value and never crash the relay. Never return p0 or a price.
+
+- [ ] **Step 1: Failing tests:** 404 before marketEnd; partial candle from 1-minute bars; complete candles equal the `postCandles` candles for the same bars; cache serves N requests within 60 s with 1 feed call; feed error returns the cached value; CORS headers for an allowed origin only.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement and wire into `demo.ts` (and the loop entry used by Task 20). **Step 4:** PASS (`pnpm test` for keeper and agents). Commit `feat(keeper): live candles endpoint (Task 22)`.
+
+### Task 23: Live result view (added 2026-11-30)
+
+**Why:** players must see how accurate their drawing is, while the real candles form and after settlement.
+
+**Files:** `app/src/` only and tests. Depends on Tasks 21 and 22.
+
+**Interfaces:** Consumes `GET {keeperUrl}/live/:id` (Task 22), the player's own revealed path (on chain `entryOf`, or the locally stored committed path), `score` from `shared/score.ts` (bigint, the only scoring implementation in TS).
+
+- [ ] **Step 1:** On the reveal/result page during the play phase: the history candles, the player's drawn path and the human and agent consensus paths (after freeze), and the real candles as they arrive (poll every 15-30 s, stop after `candlesEnd`). A "live score so far" computed with `score` over the complete candles only, clearly labeled provisional; the final on-chain score replaces it after settlement.
+- [ ] **Step 2:** A short "How your score works" explainer (close 50%, range 20%, direction 30%; 0-100) next to the score, in plain words.
+- [ ] **Step 3:** Without the endpoint (keeper down) the page works as today. All app tests, lint and build pass. Commit `feat(app): live result view with provisional score (Task 23)`.
+
 ## Review follow-ups (open minors carried forward)
+
+- **Tasks 21-23 (2026-11-30), approved and committed (f364af3, 6da9c3f, bd93880).** Open minors: (1) the draw-page history has no "replay" label because `/context` carries no mode; add `mode` to the context (keeper) and show it on `/draw`. (2) A settled round whose keeper restarted after `settleDeadline` answers `/live` with 503; the app no longer needs it (settled view reads the chain). (3) The live view loads the browser-saved path without the entry hash (display-only, labeled not revealed). (4) `ResultChart` keeps its own `SLOTS_PLAIN`/`BODY_W`/`OFFSET`. (5) No `lint` script in app; typecheck + build are the gate. (6) Populated `/reveal` and 360 px not checked in a real browser by the implementer: check during the recording round. Demo runbook: `docs/demo-script.md`.
 
 - **From Task 2, M1:** `shared/score.ts` `isValid(new Array(3))` and `isValid([z, , z])` throw a `TypeError` instead of returning false, because `Array.prototype.every` skips holes. Fix by checking indices 0..2 explicitly and add `expect(isValid(new Array(3) as unknown as Path)).toBe(false)`. Do it in the first task that edits `shared/score.ts` (Task 9 or 11), before the keeper relay (Task 10) trusts `isValid` on untrusted input.
 - **From Task 2, M2:** the comment above the `require-revert-in-loop` suppression in `ScoreLib.sol` says "checked once, before the loop", but the lint actually fires because callers (for example `GenVectors._random`) loop over `score`. Reword it: "callers loop over score; T is constant per call, so this revert cannot be triggered per item."
