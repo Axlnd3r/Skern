@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { ScribbleCircle, Sparkle } from "./doodle";
+import { ResultComparison } from "./ResultComparison";
+import { deriveOwn } from "@/lib/comparison";
+import type { MarketData } from "@/lib/market";
+import type { HistoryState } from "@/lib/roundContext";
 import { HOUSE_LABEL } from "@/lib/disclaimer";
 import { baselineLine, cardParamsFor, cardUrl, deriveMyResult, nearMissLine, type EntryRead, type MyResult } from "@/lib/near";
 import { outcomeLine, type RevealReads } from "@/lib/reveal";
@@ -97,6 +101,15 @@ export type ResultSectionViewProps = {
   connected: boolean;
   /** The wallet's own entry: undefined while loading, null when the read failed or was malformed. */
   entry: EntryRead | null | undefined;
+  /** Recent real candles (keeper context) for the comparison chart; missing counts as unavailable. */
+  history?: HistoryState;
+  narrow?: boolean;
+  /** `Arena.REWARD_PER_POINT`, for the reward line of the scoreboard. */
+  rewardPerPoint?: bigint;
+  /** Whether the wallet's Arena entry is already claimed (undefined: not read). */
+  claimed?: boolean;
+  /** GapMarket's validated reads: the market outcome (resolved, tie or cancelled) comes from its status. */
+  market?: MarketData;
 };
 
 /**
@@ -120,14 +133,28 @@ export function ResultSectionView(props: ResultSectionViewProps) {
     return <p className="error">The consensus scores could not be read from the chain, so there is no result to show.</p>;
   }
   const result = deriveMyResult({ connected: props.connected, entry: props.entry, real: reads.real, T: props.T });
+  // The comparison uses the entry as read from the chain (revealed on chain), never a path saved in the browser.
+  const own = deriveOwn({ connected: props.connected, entry: props.entry, real: reads.real, T: props.T });
   return (
-    <ResultCard
-      result={result}
-      humanScore={scores.humanPresent ? scores.human : null}
-      agentScore={scores.agentPresent ? scores.agent : null}
-      {...(reads.baseline !== undefined ? { baseline: reads.baseline } : {})}
-      roundId={props.roundId.toString()}
-      ticker={props.ticker.toUpperCase()}
-    />
+    <>
+      <ResultCard
+        result={result}
+        humanScore={scores.humanPresent ? scores.human : null}
+        agentScore={scores.agentPresent ? scores.agent : null}
+        {...(reads.baseline !== undefined ? { baseline: reads.baseline } : {})}
+        roundId={props.roundId.toString()}
+        ticker={props.ticker.toUpperCase()}
+      />
+      <ResultComparison
+        T={props.T}
+        reads={reads}
+        own={own}
+        {...(props.history !== undefined ? { history: props.history } : {})}
+        {...(props.narrow !== undefined ? { narrow: props.narrow } : {})}
+        {...(props.rewardPerPoint !== undefined ? { rewardPerPoint: props.rewardPerPoint } : {})}
+        {...(props.claimed !== undefined ? { claimed: props.claimed } : {})}
+        {...(props.market !== undefined ? { market: props.market } : {})}
+      />
+    </>
   );
 }

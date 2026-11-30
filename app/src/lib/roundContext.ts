@@ -14,7 +14,7 @@ export type HistoryCandle = { close: number; high: number; low: number };
 export type ContextMeta = {
   /** Candle length in seconds (60..86400). */
   candleSec?: number;
-  /** Unix seconds: the end of the last history candle = the round's P0 time (already shifted to "now" in a replay). */
+  /** Unix seconds: the end of the newest complete history candle on the candle grid (in the round's clock, already shifted in a replay). It is not the P0 time: P0 comes from a later bar. */
   historyEndTs?: number;
   /** "replay": a past session shifted to now. "live": the market as it is. */
   mode?: "live" | "replay";

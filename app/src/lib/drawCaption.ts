@@ -30,7 +30,7 @@ export type CaptionInput = {
   /** Ticker from the chain (already sanitized by tickerLabel). */
   ticker?: string;
   candleSec?: number;
-  /** Unix seconds: the end of the newest history candle (= P0 time). */
+  /** Unix seconds: the end of the newest complete history candle (on the candle grid; not the P0 time). */
   historyEndTs?: number;
   /** How many history candles are drawn. */
   shown: number;

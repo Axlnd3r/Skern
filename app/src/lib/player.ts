@@ -221,6 +221,11 @@ export function deriveEntry(i: {
 
 // ---------------------------------------------------------------------------------------------- claim
 
+/** The contract's reward rule: `(score - baseline) * REWARD_PER_POINT` when the score is strictly above the baseline, else 0. */
+export function rewardFor(myScore: number, baseline: number, rewardPerPoint: bigint): bigint {
+  return myScore > baseline ? BigInt(myScore - baseline) * rewardPerPoint : 0n;
+}
+
 export type ClaimView =
   | { state: "hidden" | "no-wallet" | "loading" | "error" | "no-entry" | "unrevealed" | "claimed" }
   | { state: "claimable"; mode: "void"; stake: bigint; reward: 0n; total: bigint }
@@ -257,6 +262,6 @@ export function deriveClaim(i: {
   } catch {
     return { state: "error" };
   }
-  const reward = mine > i.baseline ? BigInt(mine - i.baseline) * i.rewardPerPoint : 0n;
+  const reward = rewardFor(mine, i.baseline, i.rewardPerPoint);
   return { state: "claimable", mode: "settled", stake: i.stake, score: mine, baseline: i.baseline, rewardPerPoint: i.rewardPerPoint, reward, total: i.stake + reward };
 }

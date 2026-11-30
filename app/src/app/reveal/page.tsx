@@ -14,6 +14,10 @@ import { RevealPlayer } from "@/components/RevealPlayer";
 import { deriveReveal, type RevealReads } from "@/lib/reveal";
 import { formatCountdown, playEnd, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
 import { useMyEntry } from "@/lib/useMyEntry";
+import { useNarrowScreen } from "@/lib/useNarrowScreen";
+import { usePlayer } from "@/lib/useActions";
+import { useMarketReads } from "@/lib/useMarket";
+import { useRoundContext } from "@/lib/useRoundContext";
 import { useRevealReads } from "@/lib/useReveal";
 
 /** Screen 4: Reveal. */
@@ -141,7 +145,17 @@ function ResultSection(props: {
   reads: RevealReads | undefined;
 }) {
   const { address, isConnected } = useAccount();
-  const entry = useMyEntry(props.id, address, isConnected && props.phase === "settled");
+  const settled = props.phase === "settled";
+  const entry = useMyEntry(props.id, address, isConnected && settled);
+  // The comparison chart's history, the narrow layout and the contract's REWARD_PER_POINT (for the reward line).
+  const history = useRoundContext(settled ? props.id : undefined);
+  const narrow = useNarrowScreen();
+  const player = usePlayer(settled ? props.id : undefined, settled);
+  const rewardPerPoint = player.reads ? player.reads.rewardPerPoint : undefined;
+  const claimed = player.reads ? player.reads.claimed : undefined;
+  // The market outcome is GapMarket's own status, not something derived from the scores.
+  const marketReads = useMarketReads(settled ? props.id : undefined, address);
+  const market = marketReads.status === "ready" ? marketReads.data : undefined;
   if (props.phase === undefined) return null;
   return (
     <ResultSectionView
@@ -152,6 +166,11 @@ function ResultSection(props: {
       ticker={props.ticker}
       connected={isConnected}
       entry={entry}
+      history={history}
+      narrow={narrow}
+      {...(rewardPerPoint !== undefined ? { rewardPerPoint } : {})}
+      {...(claimed !== undefined ? { claimed } : {})}
+      {...(market !== undefined ? { market } : {})}
     />
   );
 }

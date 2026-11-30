@@ -238,6 +238,12 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .phase-clock.warn .phase-clock-label { font-weight: 800; }
 .link-btn { display: block; text-align: center; text-decoration: none; }
 .legend { list-style: none; display: flex; gap: 14px; padding: 0; margin: 10px 0 0; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); }
+/* Legend entries that switch a chart series on and off (result comparison). Off = struck through and a dashed frame, not color alone. */
+.legend-toggle { font: inherit; color: inherit; background: transparent; border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 4px 8px; min-height: 32px; cursor: pointer; }
+.legend-toggle[aria-pressed="false"] { border-style: dashed; text-decoration: line-through; }
+.comparison h3 { margin: 14px 0 6px; font-size: 1.05rem; text-transform: uppercase; }
+.insights { margin: 0; padding-left: 1.2rem; display: grid; gap: 4px; font-family: var(--f-body); }
+.scoreboard td:first-child { font-weight: 600; }
 .swatch { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 3px 1px 3px 1px; margin-right: 4px; vertical-align: -1px; }
 .pools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
 .pools > div { border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 8px 10px; min-width: 0; }

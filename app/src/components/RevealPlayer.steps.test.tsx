@@ -140,3 +140,69 @@ describe("RevealPlayer stepping (real state and timers)", () => {
     expect(note).not.toMatch(/matching the path/i);
   });
 });
+
+describe("RevealPlayer controls and reduced motion", () => {
+  const mm = (reduce: boolean) => {
+    (window as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({
+      matches: reduce && q.includes("prefers-reduced-motion"),
+      media: q,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+  };
+  afterEach(() => {
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it("Next candle is the primary button while candles are hidden, and a plain one at the end", () => {
+    mount({ autoPlay: false });
+    expect(button("Next candle").className).toContain("primary");
+    expect(container.querySelector("[data-testid=reveal-help]")?.textContent).toMatch(/Press Next candle/);
+    click("Skip to the end");
+    expect(button("Next candle").className).not.toContain("primary");
+    expect(container.querySelector("[data-testid=reveal-help]")).toBeNull();
+  });
+
+  it("Play starts the one-by-one reveal and Pause stops it; Next candle also stops it", () => {
+    mount({ autoPlay: false });
+    click("Play");
+    expect(button("Pause")).toBeDefined();
+    act(() => void vi.advanceTimersByTime(STEP_MS));
+    expect(realCandles()).toEqual(["1"]);
+    click("Pause");
+    act(() => void vi.advanceTimersByTime(5 * STEP_MS));
+    expect(realCandles()).toEqual(["1"]);
+    click("Play");
+    click("Next candle");
+    expect(realCandles()).toEqual(["1", "2"]);
+    act(() => void vi.advanceTimersByTime(5 * STEP_MS));
+    expect(realCandles()).toEqual(["1", "2"]); // stepping by hand stopped the autoplay
+  });
+
+  it("with reduced motion all three candles show at once and nothing animates", () => {
+    mm(true);
+    mount();
+    expect(realCandles()).toEqual(["1", "2", "3"]);
+    expect(container.textContent).toContain("Candle 3 of 3 revealed");
+    expect(button("Next candle").disabled).toBe(true);
+    // Replay under reduced motion also shows all three at once, and nothing is timed
+    click("Replay");
+    expect(realCandles()).toEqual(["1", "2", "3"]);
+    act(() => void vi.advanceTimersByTime(5 * STEP_MS));
+    expect(realCandles()).toEqual(["1", "2", "3"]);
+  });
+
+  it("without the preference the replay still starts from none and autoplays", () => {
+    mm(false);
+    mount();
+    expect(realCandles()).toEqual([]);
+    act(() => void vi.advanceTimersByTime(STEP_MS));
+    expect(realCandles()).toEqual(["1"]);
+  });
+
+  it("a caller that pins the start (autoPlay or initialStep) is not overridden by reduced motion", () => {
+    mm(true);
+    mount({ autoPlay: false, initialStep: 1 });
+    expect(realCandles()).toEqual(["1"]);
+  });
+});

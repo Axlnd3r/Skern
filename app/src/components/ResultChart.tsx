@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Candle, Path } from "../../../shared/score";
 import { DIVIDER_X, LEFT_X, PAD, SLOT_X_HISTORY, VIEW_H, VIEW_W, displayBound, historyColumns, visibleShapes } from "@/lib/historyChart";
 import type { LiveCandle } from "@/lib/live";
@@ -16,6 +17,8 @@ const SLOTS_PLAIN = [150, 290, 430] as const;
 /** Horizontal offsets inside a slot: your path, Human consensus, Agent consensus, real. */
 const OFFSET = { own: -27, human: -9, agent: 9, real: 27 } as const;
 
+export type SeriesId = "own" | "human" | "agent" | "real";
+
 export type ResultChartProps = {
   T: number;
   history: HistoryState;
@@ -25,6 +28,10 @@ export type ResultChartProps = {
   human: Path | null;
   agent: Path | null;
   real: RealCandles;
+  /** Series switched off (not drawn). The axis still fits all of them, so toggling does not move anything. */
+  hidden?: readonly SeriesId[];
+  /** When given, the legend entries are toggle buttons that call it with the series id. */
+  onToggle?: (id: SeriesId) => void;
 };
 
 type Drawn = { id: "own" | "human" | "agent"; label: string; color: string; dashed: boolean; candles: readonly Candle[] };
@@ -34,7 +41,7 @@ type Drawn = { id: "own" | "human" | "agent"; label: string; color: string; dash
  * path, the Human and Agent consensus paths (when frozen) and the real candle (hatched; dashed outline while it is
  * still forming). Display only: it draws what it is given, in bp relative to P0, never a price.
  */
-export function ResultChart({ T, history, narrow = false, own, human, agent, real }: ResultChartProps) {
+export function ResultChart({ T, history, narrow = false, own, human, agent, real, hidden = [], onToggle }: ResultChartProps) {
   const shapes = history.status === "ready" ? visibleShapes(history.history, narrow) : [];
   const withHistory = shapes.length > 0;
   const slots = withHistory ? SLOTS_HISTORY : SLOTS_PLAIN;
@@ -46,6 +53,7 @@ export function ResultChart({ T, history, narrow = false, own, human, agent, rea
     ...(human ? [{ id: "human" as const, label: "Human consensus", color: SERIES_COLOR.human, dashed: false, candles: human }] : []),
     ...(agent ? [{ id: "agent" as const, label: "Agent consensus", color: SERIES_COLOR.agent, dashed: false, candles: agent }] : []),
   ];
+  const off = (id: SeriesId) => hidden.includes(id);
   const range = displayBound(T, [...shapes, ...drawn.flatMap((d) => d.candles), ...real.candles]);
   const y = (bp: number) => PAD + bpToY(bp, PLOT_H, range);
 
@@ -102,7 +110,7 @@ export function ResultChart({ T, history, narrow = false, own, human, agent, rea
           </>
         ) : null}
 
-        {drawn.map((s) =>
+        {drawn.filter((s) => !off(s.id)).map((s) =>
           s.candles.map((c, i) => {
             const open = i === 0 ? 0 : (s.candles[i - 1] as Candle).close;
             const cx = (slots[i] as number) + OFFSET[s.id];
@@ -116,7 +124,7 @@ export function ResultChart({ T, history, narrow = false, own, human, agent, rea
           }),
         )}
 
-        {real.candles.map((c: LiveCandle, i) => {
+        {(off("real") ? [] : real.candles).map((c: LiveCandle, i) => {
           const cx = (slots[i] as number) + OFFSET.real;
           const b = body(cx, c.open, c.close);
           return (
@@ -133,7 +141,7 @@ export function ResultChart({ T, history, narrow = false, own, human, agent, rea
             </g>
           );
         })}
-        {forming >= 0 ? (
+        {forming >= 0 && !off("real") ? (
           <text className="axis" x={slots[forming] as number} y={17} textAnchor="middle" data-testid="forming-label">
             forming
           </text>
@@ -147,22 +155,37 @@ export function ResultChart({ T, history, narrow = false, own, human, agent, rea
       </svg>
       <ul className="legend" aria-label="Legend">
         {drawn.map((s) => (
-          <li key={s.id} data-legend={s.id}>
-            <span className="swatch" style={{ background: s.dashed ? "var(--card)" : s.color, borderStyle: s.dashed ? "dashed" : "solid" }} /> {s.label}
+          <li key={s.id} data-legend={s.id} data-off={off(s.id) ? "true" : undefined}>
+            <Entry id={s.id} off={off(s.id)} onToggle={onToggle}>
+              <span className="swatch" style={{ background: s.dashed ? "var(--card)" : s.color, borderStyle: s.dashed ? "dashed" : "solid" }} /> {s.label}
+            </Entry>
           </li>
         ))}
         {real.candles.length > 0 ? (
-          <li data-legend="real">
-            <svg className="swatch-hatch" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-              <rect x="1" y="1" width="12" height="12" fill={bodyFill(hatch, true)} />
-            </svg>
-            <svg className="swatch-hatch" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-              <rect x="1" y="1" width="12" height="12" fill={bodyFill(hatch, false)} />
-            </svg>{" "}
-            Real candles{forming >= 0 ? " (dashed outline: still forming)" : ""}
+          <li data-legend="real" data-off={off("real") ? "true" : undefined}>
+            <Entry id="real" off={off("real")} onToggle={onToggle}>
+              <svg className="swatch-hatch" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect x="1" y="1" width="12" height="12" fill={bodyFill(hatch, true)} />
+              </svg>
+              <svg className="swatch-hatch" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect x="1" y="1" width="12" height="12" fill={bodyFill(hatch, false)} />
+              </svg>{" "}
+              Real candles{forming >= 0 ? " (dashed outline: still forming)" : ""}
+            </Entry>
           </li>
         ) : null}
       </ul>
     </div>
+  );
+}
+
+/** A legend entry: plain text, or a toggle button (aria-pressed) when the chart can switch series. */
+function Entry(props: { id: SeriesId; off: boolean; onToggle: ((id: SeriesId) => void) | undefined; children: ReactNode }) {
+  if (props.onToggle === undefined) return <>{props.children}</>;
+  const toggle = props.onToggle;
+  return (
+    <button type="button" className="legend-toggle" aria-pressed={!props.off} data-toggle={props.id} onClick={() => toggle(props.id)}>
+      {props.children}
+    </button>
   );
 }

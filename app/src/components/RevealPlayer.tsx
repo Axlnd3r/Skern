@@ -13,6 +13,7 @@ import {
   scoresAgree,
   type ConsensusScores,
 } from "@/lib/reveal";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { PathChart, SERIES_COLOR, type ChartSeries } from "./PathChart";
 
 export type RevealPlayerProps = {
@@ -48,6 +49,15 @@ export function RevealPlayer(props: RevealPlayerProps) {
   const [step, setStep] = useState(() => clampStep(props.initialStep ?? 0));
   const [playing, setPlaying] = useState(props.autoPlay ?? true);
 
+  // Reduced motion: no animation, all three candles at once (unless the caller pinned a starting step or autoplay).
+  const reduced = useReducedMotion();
+  const pinned = props.initialStep !== undefined || props.autoPlay !== undefined;
+  useEffect(() => {
+    if (!reduced || pinned) return;
+    setPlaying(false);
+    setStep(STEP_COUNT);
+  }, [reduced, pinned]);
+
   useEffect(() => {
     if (!playing || step >= STEP_COUNT) return;
     const t = setTimeout(() => setStep((s) => nextStep(s)), STEP_MS);
@@ -71,6 +81,11 @@ export function RevealPlayer(props: RevealPlayerProps) {
       <p className="muted" aria-live="polite">
         Candle {frame.step} of {STEP_COUNT} revealed
       </p>
+      {!frame.done ? (
+        <p className="hint" data-testid="reveal-help">
+          {playing ? "The real candles appear one by one. Press Pause to stop, or Next candle to go faster." : "Press Next candle to reveal the next real candle, or Play to watch them appear."}
+        </p>
+      ) : null}
       <PathChart bound={bound} series={series} title="Consensus paths against the real candles, as percent moves from P0" />
 
       <table className="values" aria-label="Scores">
@@ -141,14 +156,26 @@ export function RevealPlayer(props: RevealPlayerProps) {
           type="button"
           className="btn"
           onClick={() => {
-            setStep(0);
-            setPlaying(true);
+            // Reduced motion: no timed reveal, all three candles at once.
+            setStep(reduced ? STEP_COUNT : 0);
+            setPlaying(!reduced);
           }}
         >
           Replay
         </button>
-        <button type="button" className="btn" disabled={frame.done} onClick={() => setStep((s) => nextStep(s))}>
+        <button
+          type="button"
+          className={frame.done ? "btn" : "btn primary"}
+          disabled={frame.done}
+          onClick={() => {
+            setPlaying(false);
+            setStep((s) => nextStep(s));
+          }}
+        >
           Next candle
+        </button>
+        <button type="button" className="btn" disabled={frame.done} onClick={() => setPlaying((p) => !p)}>
+          {playing ? "Pause" : "Play"}
         </button>
         <button
           type="button"

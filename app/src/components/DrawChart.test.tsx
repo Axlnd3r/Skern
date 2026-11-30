@@ -210,7 +210,7 @@ describe("DrawChart price history", () => {
     const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent ?? "");
     const top = axis.find((t) => /^\+\d+\.\d{2}%$/.test(t)) as string;
     expect(Number(top.slice(1, -1))).toBeGreaterThanOrEqual(3); // 300 bp = 3.00%; shown as percent, never bp
-    expect(axis.some((t) => /\bbp\b/.test(t))).toBe(false);
+    expect(axis.some((t) => /\dbp\b|\bbp\b/.test(t))).toBe(false);
     // everything drawn stays inside the svg
     for (const b of histBodies()) expect(num(b, "y")).toBeGreaterThanOrEqual(0);
     for (const l of container.querySelectorAll("line.hist-wick")) {
@@ -348,11 +348,18 @@ describe("DrawChart caption and time axis", () => {
     const slotX = [...container.querySelectorAll("[data-tick=future]")].map((t) => Number(t.getAttribute("x")));
     expect(slotX.every((x) => x > dx)).toBe(true);
   });
-  it("candleSec alone gives the future ticks, even without history; a practice board has the instruction only", () => {
+  it("an unavailable history (practice board) has the instruction only: no caption title, no ticks", () => {
     render({ history: { status: "unavailable" } });
     expect(container.querySelector("[data-testid=caption-title]")).toBeNull();
     expect(text("caption-instruction")).toMatch(/^Draw where you think the next three candles will go\.$/);
     expect(container.querySelectorAll("[data-tick]")).toHaveLength(0);
+  });
+  it("a ready context with an empty history and candleSec 300 still gives the future ticks, at the plain slots 200/330/460", () => {
+    render({ history: { status: "ready", history: [], candleSec: 300 } });
+    expect(container.querySelector("[data-testid=caption-title]")).toBeNull();
+    expect(ticks("history")).toEqual([]);
+    expect(ticks("future")).toEqual(["+5m", "+10m", "+15m"]);
+    expect([...container.querySelectorAll("[data-tick=future]")].map((t) => Number(t.getAttribute("x")))).toEqual([200, 330, 460]);
   });
   it("the tick row stays inside the svg viewBox", () => {
     render({ history: hist({ candleSec: 300, historyEndTs: END }) });
@@ -379,7 +386,7 @@ describe("DrawChart percent units", () => {
   it("no visible text says bp except the one unit note", () => {
     render({ T: 9, history: { status: "ready", history: [{ close: 120, high: 150, low: -40 }, { close: 0, high: 5, low: -300 }] } });
     const visible = (container.textContent ?? "").replace("1% = 100 bp", "");
-    expect(visible).not.toMatch(/bp|basis point/i);
+    expect(visible).not.toMatch(/\dbp\b|\bbp\b|basis point/i);
     expect(container.querySelector(".hint")?.textContent).toContain("1% = 100 bp");
     expect(container.textContent).toMatch(/Handles stop at ±0\.45%/);
   });

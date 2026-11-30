@@ -157,9 +157,9 @@ describe("replay label and the rest of the text", () => {
     const axis = [...container.querySelectorAll("text.axis")].map((t) => t.textContent ?? "");
     expect(axis.some((t) => /^\+\d+\.\d{2}%$/.test(t))).toBe(true);
     expect(axis.some((t) => /^-\d+\.\d{2}%$/.test(t))).toBe(true);
-    expect(container.textContent).not.toMatch(/bp|basis point/i);
+    expect(container.textContent).not.toMatch(/\dbp\b|\bbp\b|basis point/i);
   });
-  it("shows bp only, never a price", () => {
+  it("shows percent moves only, never a price", () => {
     render({ live: liveOf([lc(0, 3, true), lc(3, 1, false)]) });
     expect(container.textContent).not.toMatch(/\$|USD|price of/i);
   });

@@ -99,10 +99,13 @@ export type PlayerView = {
   correctChain: boolean;
 };
 
-/** The connected wallet's registration, balance and entry (when `id` is given), refreshed every few seconds. */
-export function usePlayer(id: bigint | undefined): PlayerView {
+/**
+ * The connected wallet's registration, balance and entry (when `id` is given), refreshed every few seconds.
+ * `active: false` switches the reads (and the polling) off for a caller that needs them only in some phases.
+ */
+export function usePlayer(id: bigint | undefined, active = true): PlayerView {
   const { address, chainId: walletChain, isConnected } = useAccount();
-  const enabled = playerAddresses !== null && isConnected && address !== undefined;
+  const enabled = active && playerAddresses !== null && isConnected && address !== undefined;
   const q = useReadContracts({
     allowFailure: true,
     contracts: playerContracts(playerAddresses ?? PLACEHOLDER, id, address ?? zeroAddress),
