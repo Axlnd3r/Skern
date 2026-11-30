@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { useAccount } from "wagmi";
 import { ArenaClaim, MarketClaim } from "@/components/ClaimPanel";
 import { HouseAgents, UsNotice } from "@/components/Notices";
@@ -11,6 +13,7 @@ import { PhaseTracker } from "@/components/PhaseTracker";
 import { LiveResult, ReplayNote } from "@/components/LiveResult";
 import { ResultSectionView } from "@/components/ResultCard";
 import { RevealPlayer } from "@/components/RevealPlayer";
+import { resolveRoundParam } from "@/lib/dashboard";
 import { deriveReveal, type RevealReads } from "@/lib/reveal";
 import { formatCountdown, playEnd, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
 import { useMyEntry } from "@/lib/useMyEntry";
@@ -20,11 +23,24 @@ import { useMarketReads } from "@/lib/useMarket";
 import { useRoundContext } from "@/lib/useRoundContext";
 import { useRevealReads } from "@/lib/useReveal";
 
-/** Screen 4: Reveal. */
+/**
+ * Screen 4: Reveal. The latest round by default; `/reveal?round=N` opens an earlier opened round (the dashboard links
+ * to it). `useSearchParams` needs a Suspense boundary for the static build.
+ */
 export default function Reveal() {
+  return (
+    <Suspense fallback={null}>
+      <RevealPage />
+    </Suspense>
+  );
+}
+
+function RevealPage() {
   const latest = useLatestRoundId();
-  const round = useRound(latest.id);
-  const reads = useRevealReads(latest.id, round.phase === "settled");
+  const choice = resolveRoundParam(useSearchParams()?.get("round"), latest.id);
+  const shownId = choice.id;
+  const round = useRound(shownId);
+  const reads = useRevealReads(shownId, round.phase === "settled");
 
   return (
     <main className="page">
@@ -39,19 +55,30 @@ export default function Reveal() {
             Back to Today&apos;s Round
           </Link>
         </h2>
+        {choice.invalid ? (
+          <p className="hint" role="note" data-testid="round-param-note">
+            That round number is not an opened round, so the latest round is shown.
+          </p>
+        ) : null}
+        {choice.requested && latest.id !== undefined && choice.id !== latest.id ? (
+          <p className="hint" data-testid="earlier-round-note">
+            You are viewing an earlier round (#{String(choice.id)}).{" "}
+            <Link href="/reveal">Open the latest round (#{latest.id.toString()})</Link>
+          </p>
+        ) : null}
         {latest.unconfigured ? (
           <p className="muted">The Arena contract address is not configured. Set NEXT_PUBLIC_ARENA_ADDRESS (see .env.example).</p>
         ) : latest.loading ? (
           <p className="muted">Loading the latest round...</p>
-        ) : latest.id === undefined ? (
+        ) : shownId === undefined ? (
           <p className="muted">No round has been opened yet, so there is nothing to reveal.</p>
         ) : round.status === "error" ? (
-          <p className="error">Could not read round #{latest.id.toString()} from Base Sepolia.</p>
+          <p className="error">Could not read round #{shownId.toString()} from Base Sepolia.</p>
         ) : round.status !== "ready" || !round.params || !round.phase ? (
-          <p className="muted">Reading round #{latest.id.toString()}...</p>
+          <p className="muted">Reading round #{shownId.toString()}...</p>
         ) : (
           <RevealBody
-            id={latest.id}
+            id={shownId}
             ticker={tickerLabel(round.params.ticker)}
             T={round.params.T}
             entryStake={round.params.entryStake}

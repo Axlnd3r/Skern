@@ -303,6 +303,44 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .replay-pick { display: block; margin-bottom: 8px; font-size: 0.9rem; }
 .replay-pick select { background: var(--card); color: var(--ink); font-family: var(--f-body); border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 6px; max-width: 100%; }
 
+/* Dashboard visuals (Task 28): stat tiles, round cards with a mini chart, score chips, leaderboard bars, empty trend sketch. */
+.stat-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.stat-tile { background: var(--card); border: 2px solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--shadow-sm); padding: 10px 12px; display: grid; gap: 2px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.stat-label { font-weight: 700; font-size: 0.9rem; }
+.stat-value { font-family: var(--f-display); font-weight: 400; font-size: 1.9rem; line-height: 1.1; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.stat-note { color: var(--muted); font-size: 0.9rem; line-height: 1.35; }
+.round-cards { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.round-card { background: var(--card); border: 2px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--shadow-sm); padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+/* Not counted: a dashed frame and no shadow, plus the label (never color alone). */
+.round-card.not-counted { border-style: dashed; box-shadow: none; }
+.round-card h3 { margin: 0; font-size: 1.1rem; text-transform: uppercase; }
+.round-card p { margin: 0; }
+.state-chip { display: inline-block; border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 1px 8px; font-size: 0.9rem; font-weight: 700; background: var(--card); }
+.state-chip.human, .state-chip.agent, .state-chip.tie { background: var(--hilite); }
+.round-card.not-counted .state-chip { border-style: dashed; }
+.mini-fig { margin: 0; }
+.chart.mini { box-shadow: none; border-width: 1.5px; border-radius: var(--r-sm); touch-action: auto; }
+.chart.mini .axis { font-size: 12px; }
+.mini-legend { margin: 6px 0 0; gap: 4px 12px; font-size: 0.85rem; }
+.legend-missing { font-style: italic; }
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; }
+.chip { border: 1.5px solid var(--ink); border-radius: var(--r-sm); padding: 1px 8px; font-size: 0.9rem; font-weight: 600; background: var(--card); font-variant-numeric: tabular-nums; }
+.chip.human { border-left: 6px solid var(--blue); }
+.chip.agent { border-left: 6px solid var(--ochre); }
+.chip.baseline { border-style: dashed; }
+.avg-cell { white-space: nowrap; }
+.score-bar { display: inline-block; width: 64px; height: 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--card); vertical-align: middle; overflow: hidden; }
+.score-bar .fill { display: block; height: 100%; }
+.score-bar .fill.human { background: var(--blue); }
+.score-bar .fill.agent { background: var(--ochre); }
+.trend-empty { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.trend-empty p { margin: 0 0 6px; }
+.trend-empty-art { width: 220px; max-width: 100%; height: auto; flex: none; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.trend-empty-art .art-axis, .trend-empty-art .art-zero { stroke: var(--muted); stroke-dasharray: 5 5; }
+.trend-empty-art .art-line { stroke: var(--muted); stroke-dasharray: 2 5; }
+.trend-empty-art .art-mark { stroke-dasharray: 4 3; }
+details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+
 /* Wallet chooser, player, entry and claim panels */
 .wallet-wrap { display: grid; gap: 6px; justify-items: end; max-width: 100%; }
 .wallet-menu { display: grid; gap: 8px; background: var(--card); border: 2px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 10px; max-width: 320px; }

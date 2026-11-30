@@ -24,6 +24,14 @@ const state = vi.hoisted(() => ({
   phase: "settled" as string,
   market: { status: 2, reveals: { human: 3n, agent: 3n }, pools: { human: 10n, agent: 10n } } as { status: number; reveals: { human: bigint; agent: bigint }; pools: { human: bigint; agent: bigint } },
   playerCalls: [] as unknown[][],
+  search: "",
+  roundIds: [] as (bigint | undefined)[],
+}));
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(state.search),
+  usePathname: () => "/reveal",
 }));
 
 vi.mock("wagmi", async (importOriginal) => ({
@@ -92,15 +100,18 @@ vi.mock("@/lib/round", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/round")>();
   return {
     ...real,
-    useLatestRoundId: () => ({ id: 1n, loading: false, unconfigured: false }),
-    useRound: () => ({
+    useLatestRoundId: () => ({ id: 3n, loading: false, unconfigured: false }),
+    useRound: (id: bigint | undefined) => {
+      state.roundIds.push(id);
+      return {
       status: "ready",
       params: { ticker: "0x" + Buffer.from("AAPL").toString("hex").padEnd(64, "0"), p0: 1n, T: 9, commitEnd: 1n, revealEnd: 2n, marketEnd: 3n, candleSec: 300, settleDeadline: 99999n, entryStake: 10n },
       phase: state.phase as Phase,
       countdownSec: 0,
       closing: false,
       blockTime: 0n,
-    }),
+      };
+    },
   };
 });
 
@@ -156,6 +167,47 @@ describe("the reveal page keeps the result behind the gate", () => {
     act(() => root.render(<Reveal />));
     expect(q("[data-testid=live-result]")).toBeNull();
     expect(q('[data-series="real"]')).toBeNull();
+  });
+});
+
+describe("the round in the address (the dashboard links to it)", () => {
+  const open = (search: string) => {
+    state.phase = "settled";
+    state.search = search;
+    state.roundIds = [];
+    act(() => root.render(<Reveal />));
+  };
+  afterEach(() => {
+    state.search = "";
+  });
+
+  it("opens the latest round without a parameter", () => {
+    open("");
+    expect(new Set(state.roundIds)).toEqual(new Set([3n]));
+    expect(q("[data-testid=earlier-round-note]")).toBeNull();
+    expect(q("[data-testid=round-param-note]")).toBeNull();
+  });
+
+  it("opens an earlier opened round, says so and links back to the latest", () => {
+    open("?round=2");
+    expect(new Set(state.roundIds)).toEqual(new Set([2n]));
+    expect(q("[data-testid=earlier-round-note]")?.textContent).toMatch(/earlier round \(#2\)/);
+    expect(q("[data-testid=earlier-round-note] a")?.getAttribute("href")).toBe("/reveal");
+    expect(container.textContent).toMatch(/round #2/);
+  });
+
+  it("the latest round asked for by number is not called earlier", () => {
+    open("?round=3");
+    expect(new Set(state.roundIds)).toEqual(new Set([3n]));
+    expect(q("[data-testid=earlier-round-note]")).toBeNull();
+  });
+
+  it("falls back to the latest round, with a note, for anything that is not an opened round", () => {
+    for (const bad of ["?round=9", "?round=0", "?round=abc", "?round=-1", "?round="]) {
+      open(bad);
+      expect(new Set(state.roundIds), bad).toEqual(new Set([3n]));
+      expect(q("[data-testid=round-param-note]")?.textContent, bad).toMatch(/not an opened round/);
+    }
   });
 });
 

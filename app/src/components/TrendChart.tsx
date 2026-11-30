@@ -15,9 +15,7 @@ function signed(n: number): string {
  */
 export function TrendChart({ rounds }: { rounds: readonly RoundSummary[] }) {
   const decided = rounds.filter((r) => gapOf(r) !== null);
-  if (decided.length === 0) {
-    return <p className="muted">No decided round yet, so there is no gap trend to draw.</p>;
-  }
+  if (decided.length === 0) return <TrendEmpty />;
   const { zeroY, points } = trendPoints(decided.map((r) => gapOf(r) as number), BOX);
   const top = BOX.padTop;
   const bottom = BOX.height - BOX.padBottom;
@@ -102,5 +100,35 @@ export function TrendChart({ rounds }: { rounds: readonly RoundSummary[] }) {
         </ul>
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * The empty state: a sketch of the empty chart (zero line, two dashed marks where the first points will land) with the
+ * rule in words. The sketch is decorative; the sentence carries the information.
+ */
+function TrendEmpty() {
+  return (
+    <div className="trend-empty" data-testid="trend-empty">
+      <svg className="trend-empty-art" viewBox="0 0 220 120" aria-hidden="true" focusable="false">
+        <line className="art-axis" x1="24" y1="10" x2="24" y2="108" />
+        <line className="art-zero" x1="24" y1="60" x2="210" y2="60" />
+        <path className="art-line" d="M52 74 C 80 40, 104 92, 136 54 S 178 36, 196 46" />
+        <circle className="art-mark" cx="64" cy="60" r="9" />
+        <rect className="art-mark" x="118" y="46" width="18" height="18" />
+        <rect className="art-mark" x="176" y="36" width="14" height="14" transform="rotate(45 183 43)" />
+        <path className="art-tick" d="M56 60 L72 60 M64 52 L64 68" />
+      </svg>
+      <div>
+        <p>
+          <strong>No decided round yet, so there is no gap trend to draw.</strong>
+        </p>
+        <p className="muted">
+          Needs 3 humans and 3 agents in one round: a round enters the trend when 3 humans and 3 agents have revealed. Each
+          such round adds one point, the Human consensus score minus the Agent consensus score. Rounds below that quorum are
+          shown as not counted.
+        </p>
+      </div>
+    </div>
   );
 }
