@@ -220,6 +220,8 @@ export const MAX_HISTORY_CANDLES = 50;
  * value of the round they belong to): close = close of the last bar of the interval, high / low = the extremes of the
  * bar highs / lows. At most `MAX_HISTORY_CANDLES` (the newest ones). Only bp leave this function, never a price.
  *
+ * Only the contiguous newest run of complete intervals is returned (see `historyCandlesWithEnd`).
+ *
  * "Complete" means the interval starts at or after `fromTs` (the start of the fetch: an interval cut off there has
  * understated extremes), ends at or before `now` (the current partial interval is ignored, like in
  * `closesPerInterval`), and holds every one of its `intervalSec / BAR_SEC` one-minute bars (a gap would understate
@@ -251,21 +253,26 @@ export function historyCandlesWithEnd(
     if (!m) byBucket.set(start, (m = new Map()));
     m.set(b.t, b); // one bar per timestamp
   }
-  const out: Candle[] = [];
-  const starts: number[] = [];
-  for (const k of [...byBucket.keys()].sort((a, b) => a - b)) {
-    const m = byBucket.get(k) as Map<number, Bar>;
-    if (m.size !== perInterval) continue; // a missing bar: not a complete candle
-    const inB = [...m.values()].sort((x, y) => x.t - y.t);
-    starts.push(k);
-    out.push({
+  // Only the CONTIGUOUS newest tail counts: walking back from the newest complete interval, stop at the first gap
+  // (an incomplete or missing interval). The app labels candle k as `endTs - back * intervalSec`, and the agents read
+  // the list as consecutive candles, so a candle older than a gap would be mislabeled or misread.
+  const complete = [...byBucket.keys()].filter((k) => (byBucket.get(k) as Map<number, Bar>).size === perInterval).sort((x, y) => x - y);
+  const tail: number[] = [];
+  for (let i = complete.length - 1; i >= 0 && tail.length < MAX_HISTORY_CANDLES; i--) {
+    const k = complete[i] as number;
+    if (tail.length > 0 && k !== (tail[0] as number) - intervalSec) break;
+    tail.unshift(k);
+  }
+  const out: Candle[] = tail.map((k) => {
+    const inB = [...(byBucket.get(k) as Map<number, Bar>).values()].sort((x, y) => x.t - y.t);
+    return {
       close: toBps((inB[inB.length - 1] as Bar).close, p0f),
       high: toBps(Math.max(...inB.map((x) => x.high)), p0f),
       low: toBps(Math.min(...inB.map((x) => x.low)), p0f),
-    });
-  }
-  const lastStart = starts[starts.length - 1];
-  return { candles: out.slice(-MAX_HISTORY_CANDLES), endTs: lastStart === undefined ? undefined : lastStart + intervalSec };
+    };
+  });
+  const lastStart = tail[tail.length - 1];
+  return { candles: out, endTs: lastStart === undefined ? undefined : lastStart + intervalSec };
 }
 
 /**

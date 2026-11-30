@@ -223,6 +223,38 @@ describe("historyCandlesWithEnd", () => {
     expect(historyCandlesWithEnd([], 120, 240, 600, 100_000_000n)).toEqual({ candles: [], endTs: undefined });
   });
 
+  it("a missing minute in a middle bucket drops the older candles: the result is contiguous back from endTs", () => {
+    const bar = (t: number, close: number): Bar => ({ t, open: close, high: close, low: close, close });
+    // interval 120 s, buckets 240, 360, 480, 600, 720 (each 2 bars); the minute at 420 is missing (bucket 360 incomplete)
+    const full: Bar[] = [];
+    for (let t = 240; t < 840; t += 60) full.push(bar(t, 100 + (t - 240) / 60));
+    const noGap = historyCandlesWithEnd(full, 120, 240, 840, 100_000_000n);
+    expect(noGap.endTs).toBe(840);
+    expect(noGap.candles.length).toBe(5);
+    expect(noGap.candles.map((c) => c.close)).toEqual([100, 300, 500, 700, 900]); // the last bar of each bucket: 101, 103, 105, 107, 109 -> bp
+    const gap = historyCandlesWithEnd(
+      full.filter((b) => b.t !== 420),
+      120,
+      240,
+      840,
+      100_000_000n,
+    );
+    expect(gap.endTs).toBe(840);
+    // buckets 480, 600, 720 are the contiguous tail; 240 is older than the gap and is dropped with it
+    expect(gap.candles).toEqual(noGap.candles.slice(-3));
+    expect(gap.candles.length).toBe(3);
+    // a gap in the newest bucket leaves the tail ending one bucket earlier (endTs follows the data)
+    const newestGap = historyCandlesWithEnd(
+      full.filter((b) => b.t !== 780),
+      120,
+      240,
+      840,
+      100_000_000n,
+    );
+    expect(newestGap.endTs).toBe(720);
+    expect(newestGap.candles).toEqual(noGap.candles.slice(0, 4));
+  });
+
   it("when more than MAX_HISTORY_CANDLES exist the end is still that of the newest candle", () => {
     const bars: Bar[] = [];
     for (let i = 0; i < MAX_HISTORY_CANDLES + 10; i++) bars.push({ t: i * 60, open: 100, high: 100, low: 100, close: 100 });
@@ -276,13 +308,12 @@ describe("planRoundWithHistory at an unaligned now (hand-computed)", () => {
     ]);
   });
 
-  it("an interval with a missing bar is left out, not built from fewer bars", async () => {
-    const { historyBp } = await planRoundWithHistory(tpl, feedWith([-4]), T0 + 30);
-    expect(historyBp).toEqual([
-      { close: 100, high: 200, low: 0 },
-      { close: -100, high: 40, low: -150 },
-      { close: -10, high: 20, low: -30 },
-    ]);
+  it("an interval with a missing bar is not built from fewer bars; only the contiguous newest tail is kept", async () => {
+    const { historyBp, historyEndTs } = await planRoundWithHistory(tpl, feedWith([-4]), T0 + 30);
+    // [T0-240, T0-120) is incomplete, so the two older candles are dropped: the labels the app derives from
+    // historyEndTs and candleSec (end - back * candleSec) must stay exact
+    expect(historyBp).toEqual([{ close: -10, high: 20, low: -30 }]);
+    expect(historyEndTs).toBe(T0);
   });
 });
 
