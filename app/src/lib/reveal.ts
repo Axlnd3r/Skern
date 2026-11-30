@@ -105,7 +105,7 @@ export type RevealReads = {
 };
 
 /** A consensus path is used only when the contract says it is `ready` and the data parses. */
-function readyPath(r: unknown): Path | null {
+export function readyPath(r: unknown): Path | null {
   const s = successOf(r);
   if (s === null || !Array.isArray(s.result) || s.result.length !== 2) return null;
   const [path, ready] = s.result as unknown[];
@@ -135,6 +135,12 @@ export function parseRevealReads(results: readonly unknown[] | undefined): Revea
     ...(scores !== null ? { scores } : {}),
     ...(baseline !== null ? { baseline } : {}),
   };
+}
+
+/** The two consensus paths from `[consensus(human), consensus(agent)]` (allowFailure): each is null until the contract says it is ready (frozen). */
+export function parseConsensusPair(results: readonly unknown[] | undefined): { human: Path | null; agent: Path | null } | null {
+  if (!results || results.length !== 2) return null;
+  return { human: readyPath(results[0]), agent: readyPath(results[1]) };
 }
 
 export type RevealState = "waiting" | "pending" | "void" | "loading" | "error" | "ready";

@@ -24,7 +24,7 @@ export type RoundStatus = { settled: boolean; isVoid: boolean };
 const NO_STATUS: RoundStatus = { settled: false, isVoid: false };
 
 /** Candles can only be posted from `marketEnd + 3 * candleSec`; the play phase lasts until then. */
-function playEnd(p: RoundParams): bigint {
+export function playEnd(p: RoundParams): bigint {
   return p.marketEnd + 3n * BigInt(p.candleSec);
 }
 

@@ -7,6 +7,7 @@ import {
   deriveReveal,
   fitBound,
   nextStep,
+  parseConsensusPair,
   outcomeLine,
   parseRevealReads,
   parseRealCandles,
@@ -234,5 +235,19 @@ describe("parseRevealReads (untrusted chain data)", () => {
   it("never uses a consensus path that is not ready", () => {
     const d = parseRevealReads([all[0], OK([HUMAN, false]), all[2], all[3], all[4]]);
     expect(d?.human).toBeNull();
+  });
+});
+
+describe("parseConsensusPair (before the real candles exist)", () => {
+  const OKr = (result: unknown) => ({ status: "success", result });
+  const FAILr = { status: "failure", error: new Error("x") };
+  it("returns each ready path and null for a side that is not ready, failed or malformed", () => {
+    expect(parseConsensusPair([OKr([REAL, true]), OKr([REAL, false])])).toEqual({ human: REAL, agent: null });
+    expect(parseConsensusPair([FAILr, OKr([REAL, true])])).toEqual({ human: null, agent: REAL });
+    expect(parseConsensusPair([OKr([[1, 2, 3], true]), OKr("x")])).toEqual({ human: null, agent: null });
+  });
+  it("is null for a wrong number of results or none", () => {
+    expect(parseConsensusPair(undefined)).toBeNull();
+    expect(parseConsensusPair([OKr([REAL, true])])).toBeNull();
   });
 });

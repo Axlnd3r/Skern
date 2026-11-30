@@ -59,6 +59,15 @@ export function historyShapes(history: readonly HistoryCandle[]): HistoryShape[]
   });
 }
 
+/** The chart svg is VIEW_W x VIEW_H units; PAD keeps handles and candles at the range limits fully inside it. Shared by the draw and result charts. */
+export const VIEW_W = 520;
+export const VIEW_H = 320;
+export const PAD = 16;
+/** Left edge of the axis labels and the baseline. */
+export const LEFT_X = 20;
+/** Slot centers (the 3 candles to draw or compare) when the history is shown on the left. */
+export const SLOT_X_HISTORY = [312, 394, 476] as const;
+
 /** x geometry (svg units) of the history zone, which ends at the "now" divider. */
 export const HISTORY_LEFT = 86;
 export const HISTORY_RIGHT = 216;

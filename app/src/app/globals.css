@@ -196,6 +196,12 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 /* Recent real candles (draw chart): the same hatching as the drawn candles, but thin lines in the muted ink. */
 .chart .hist-wick { stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
 .chart .hist-body { stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
+/* Live result chart: your path is dashed ink, a real candle that is still forming has a dashed outline and no hatching. */
+.chart .series-body.own { stroke-dasharray: 4 3; }
+.chart .body.forming { fill: var(--card); stroke-dasharray: 4 3; }
+.live-result { display: grid; gap: 8px; margin-top: 12px; border-top: 2px dashed var(--muted); padding-top: 12px; }
+.live-result h3 { margin: 0; font-size: 1.1rem; text-transform: uppercase; }
+.live-result p { margin: 0; }
 .chart .now-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
 /* Short hand-written notes inside a chart (decorative, aria-hidden): the hand face, a few words only. */
 .chart .chart-note { fill: var(--ink); font-family: var(--f-hand); font-size: 20px; pointer-events: none; }

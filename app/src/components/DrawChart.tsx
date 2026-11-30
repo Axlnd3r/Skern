@@ -16,23 +16,17 @@ import {
   type Handles,
 } from "@/lib/path";
 import { handleLabel, TEXT_DROP } from "@/lib/chartLabels";
-import { DIVIDER_X, displayBound, historyColumns, visibleShapes } from "@/lib/historyChart";
+import { DIVIDER_X, LEFT_X, PAD, SLOT_X_HISTORY, VIEW_H, VIEW_W, displayBound, historyColumns, visibleShapes } from "@/lib/historyChart";
 import type { HistoryState } from "@/lib/roundContext";
 import type { Phase } from "@/lib/round";
 import { bodyFill, HatchDefs, hatchIds } from "./ChartHatch";
 
-export const VIEW_W = 520;
-export const VIEW_H = 320;
+export { LEFT_X, SLOT_X_HISTORY, VIEW_H, VIEW_W };
 /** Horizontal center of each candle's slot, in svg units. */
 export const SLOT_X = [200, 330, 460] as const;
-/** Slot centers when price history is shown: the left part of the chart belongs to the history. */
-export const SLOT_X_HISTORY = [312, 394, 476] as const;
-/** Left edge of the axis labels and the baseline. */
-export const LEFT_X = 20;
 export const HANDLE_R = 8;
 /** Short axis text for the baseline; the longer explanation is in the note under the chart. */
 export const P0_LABEL = "P0 (0 bp)";
-const PAD = 16; // keeps handles at the range limits fully inside the svg
 const PLOT_H = VIEW_H - 2 * PAD;
 /** Horizontal offset of each handle inside its candle slot. */
 export const DX: Record<Field, number> = { high: -18, close: 0, low: 18 };

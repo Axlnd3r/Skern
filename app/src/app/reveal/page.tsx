@@ -8,10 +8,11 @@ import { Countdown } from "@/components/Countdown";
 import { PhaseSticker } from "@/components/doodle/PhaseSticker";
 import { PageHeader } from "@/components/PageHeader";
 import { PhaseTracker } from "@/components/PhaseTracker";
+import { LiveResult, ReplayNote } from "@/components/LiveResult";
 import { ResultSectionView } from "@/components/ResultCard";
 import { RevealPlayer } from "@/components/RevealPlayer";
 import { deriveReveal, type RevealReads } from "@/lib/reveal";
-import { formatCountdown, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
+import { formatCountdown, playEnd, tickerLabel, useLatestRoundId, useRound } from "@/lib/round";
 import { useMyEntry } from "@/lib/useMyEntry";
 import { useRevealReads } from "@/lib/useReveal";
 
@@ -50,6 +51,7 @@ export default function Reveal() {
             ticker={tickerLabel(round.params.ticker)}
             T={round.params.T}
             entryStake={round.params.entryStake}
+            candlesEndSec={Number(playEnd(round.params))}
             phase={round.phase}
             countdownSec={round.countdownSec ?? 0}
             closing={round.closing}
@@ -68,6 +70,7 @@ function RevealBody(props: {
   ticker: string;
   T: number;
   entryStake: bigint;
+  candlesEndSec: number;
   phase: NonNullable<ReturnType<typeof useRound>["phase"]>;
   countdownSec: number;
   closing: boolean;
@@ -98,6 +101,9 @@ function RevealBody(props: {
       ) : (
         <p className={view.state === "error" ? "error" : "muted"}>{view.message}</p>
       )}
+      {/* Play phase: the live chart. Settled: only the replay label here; the result stays behind "Show my result". */}
+      {props.phase === "play" ? <LiveResult key={`live-${props.id}`} id={props.id} T={props.T} candlesEndSec={props.candlesEndSec} /> : null}
+      {props.phase === "settled" ? <ReplayNote key={`replay-${props.id}`} id={props.id} /> : null}
       <ResultSection
         key={String(props.id)}
         id={props.id}
