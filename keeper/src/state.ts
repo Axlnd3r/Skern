@@ -49,6 +49,10 @@ export interface StoredRound {
    * Absent in state files written before this field existed (served as an empty history).
    */
   historyBp?: Candle[];
+  /** End (unix seconds) of the newest candle of `historyBp`, in the round's clock (a replay feed is already shifted). */
+  historyEndTs?: number;
+  /** The mode of the feed this round was planned with. Absent in older state files (then not served). */
+  mode?: "live" | "replay";
 }
 
 export interface KeeperState {
@@ -113,6 +117,8 @@ function parseState(text: string, file: string): KeeperState {
         }
       }
     }
+    if (r.historyEndTs !== undefined && (!Number.isSafeInteger(r.historyEndTs) || r.historyEndTs <= 0)) return bad("round history end");
+    if (r.mode !== undefined && r.mode !== "live" && r.mode !== "replay") return bad("round mode");
     const c = r.cfg as StoredConfig | undefined;
     if (!c || typeof c.ticker !== "string" || !/^\d+$/.test(String(c.p0)) || !/^\d+$/.test(String(c.entryStake))) return bad("round cfg");
     for (const k of ["T", "commitEnd", "revealEnd", "marketEnd", "candleSec", "settleDeadline"] as const) {

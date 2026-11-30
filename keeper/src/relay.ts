@@ -4,7 +4,8 @@
 //
 //   POST /reveal   {"id": "12", "who": "0x..", "path": [{"close":..,"high":..,"low":..} x3], "salt": "0x..32 bytes"}
 //   GET  /health
-//   GET  /context/:id   the RoundContext (ticker, T, candleCount, recentCandlesBp) for house agents; see `contextOf`.
+//   GET  /context/:id   the RoundContext (ticker, T, candleCount, recentCandlesBp) for house agents, plus candleSec,
+//                       historyEndTs and mode (optional metadata, see context.ts); see `contextOf`.
 //                       Memory only: no chain read, no provider call. 400 malformed id, 404 unknown round.
 //   GET  /live/:id      the real candles so far (bp relative to P0), see live.ts and `liveOf`. At most one provider call
 //                       per round per minute however many clients poll. 404 unknown round or before marketEnd,

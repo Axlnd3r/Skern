@@ -14,7 +14,8 @@ import { startLoop, type LoopHandle } from "../src/loop";
 import type { LoopOps } from "../src/ops";
 import { createRelay, type Relay, type RelayChain, type RelayOptions } from "../src/relay";
 import type { RoundConfig } from "../src/rounds";
-import { MAX_HISTORY_CANDLES, historyCandles, planRoundWithHistory, type PriceFeed, type RoundTemplate } from "../src/source";
+import { parseKeeperContext } from "../../agents/src/house/run";
+import { MAX_HISTORY_CANDLES, historyCandles, historyCandlesWithEnd, planRoundWithHistory, replayFeed, type PriceFeed, type RoundTemplate } from "../src/source";
 import { FileStateStore, MemoryStateStore, StateError, emptyState, type KeeperState } from "../src/state";
 
 const T0 = 1_800_000_000; // divisible by 60 and 300
@@ -111,8 +112,9 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-async function setup(over: { store?: MemoryStateStore | FileStateStore; failOpen?: boolean; relay?: Partial<RelayOptions> } = {}) {
+async function setup(over: { store?: MemoryStateStore | FileStateStore; failOpen?: boolean; relay?: Partial<RelayOptions>; replayOffset?: number } = {}) {
   const f = recordingFeed();
+  const loopFeed = over.replayOffset ? replayFeed(f.feed, over.replayOffset) : f.feed;
   const c = fakeOps({ failOpen: over.failOpen });
   const store = over.store ?? new MemoryStateStore();
   const start = async (): Promise<LoopHandle> => {
@@ -120,7 +122,7 @@ async function setup(over: { store?: MemoryStateStore | FileStateStore; failOpen
       ops: c.ops,
       chainId: 31337,
       arena: ARENA,
-      feed: f.feed,
+      feed: loopFeed,
       store,
       template: demoTemplate({ leadSec: 0 }),
       tickMs: 0,
@@ -209,6 +211,25 @@ describe("historyCandles (hand-computed)", () => {
   });
 });
 
+describe("historyCandlesWithEnd", () => {
+  it("returns the same candles as historyCandles plus the end of the last one; no end for an empty history", () => {
+    const bar = (t: number, close: number): Bar => ({ t, open: close, high: close, low: close, close });
+    const bars = [bar(240, 100), bar(300, 101), bar(360, 100), bar(420, 99), bar(480, 100)]; // 240..360 and 360..480 complete
+    const r = historyCandlesWithEnd(bars, 120, 240, 600, 100_000_000n);
+    expect(r.candles).toEqual(historyCandles(bars, 120, 240, 600, 100_000_000n));
+    expect(r.candles.length).toBe(2);
+    // the interval 480..600 holds one bar only: not complete, so the end stays 480
+    expect(r.endTs).toBe(480);
+    expect(historyCandlesWithEnd([], 120, 240, 600, 100_000_000n)).toEqual({ candles: [], endTs: undefined });
+  });
+
+  it("when more than MAX_HISTORY_CANDLES exist the end is still that of the newest candle", () => {
+    const bars: Bar[] = [];
+    for (let i = 0; i < MAX_HISTORY_CANDLES + 10; i++) bars.push({ t: i * 60, open: 100, high: 100, low: 100, close: 100 });
+    expect(historyCandlesWithEnd(bars, 60, 0, (MAX_HISTORY_CANDLES + 10) * 60, 100_000_000n).endTs).toBe((MAX_HISTORY_CANDLES + 10) * 60);
+  });
+});
+
 describe("planRoundWithHistory at an unaligned now (hand-computed)", () => {
   // candleSec 120, history 600 s, now = T0 + 30 (T0 is a multiple of 120), so the fetch starts at T0 - 570, in the
   // middle of the interval [T0-600, T0-480): that interval gets only its second bar and must NOT be a candle. The
@@ -273,7 +294,8 @@ describe("GET /context/:id served from a round the loop opened", () => {
     const r = await t.get("/context/1");
     expect(r.status).toBe(200);
     const body = r.json as RoundContext;
-    expect(Object.keys(body)).toEqual(["ticker", "T", "candleCount", "recentCandlesBp"]);
+    expect(Object.keys(body)).toEqual(["ticker", "T", "candleCount", "recentCandlesBp", "candleSec", "historyEndTs", "mode"]);
+    expect(body).toMatchObject({ candleSec: 300, historyEndTs: T0, mode: "live" });
     expect(body.ticker).toBe("AAPL");
     expect(body.candleCount).toBe(3);
     expect(body.T).toBe(t.loop().state().rounds[0]?.cfg.T);
@@ -300,6 +322,8 @@ describe("GET /context/:id served from a round the loop opened", () => {
     const from = T0 + 150 - 24 * 300;
     expect(body.recentCandlesBp.length).toBe(23);
     expect(body.recentCandlesBp).toEqual(expectedHistory(t.f.served[0] as Bar[], from, T0 + 150, 300));
+    // the end of the last COMPLETE history candle, not the planning time
+    expect((body as { historyEndTs?: number }).historyEndTs).toBe(T0);
   });
 
   it("contains no raw price (no p0, no provider price, no decimals)", async () => {
@@ -334,9 +358,37 @@ describe("GET /context/:id served from a round the loop opened", () => {
     const t = await setup();
     await t.loop().tick();
     delete t.loop().state().rounds[0]?.historyBp;
+    delete t.loop().state().rounds[0]?.historyEndTs;
+    delete t.loop().state().rounds[0]?.mode;
     const r = await t.get("/context/1");
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ ticker: "AAPL", candleCount: 3, recentCandlesBp: [] });
+    // what the keeper did not store is omitted, never guessed
+    expect(Object.keys(r.json as object)).toEqual(["ticker", "T", "candleCount", "recentCandlesBp", "candleSec"]);
+  });
+
+  it("a replay round says so, and its historyEndTs is in the shifted (round) clock", async () => {
+    const t = await setup({ replayOffset: 86_400 });
+    await t.loop().tick();
+    const body = (await t.get("/context/1")).json as RoundContext & { mode?: string; historyEndTs?: number; candleSec?: number };
+    expect(body).toMatchObject({ mode: "replay", historyEndTs: T0, candleSec: 300 });
+  });
+
+  it("the mode is the one the round was planned with, not the one of the current process", async () => {
+    const t = await setup();
+    await t.loop().tick();
+    const rec = t.loop().state().rounds[0];
+    if (rec) rec.mode = "replay";
+    expect((await t.get("/context/1")).json).toMatchObject({ mode: "replay" });
+  });
+
+  it("the house runner's parser accepts the response and keeps only its own fields", async () => {
+    const t = await setup();
+    await t.loop().tick();
+    const json = JSON.parse(JSON.stringify((await t.get("/context/1")).json)) as { ticker: string; T: number };
+    const ctx = parseKeeperContext(json, { ticker: json.ticker, T: json.T });
+    expect(ctx.recentCandlesBp.length).toBe(24);
+    expect(Object.keys(ctx)).toEqual(["ticker", "T", "candleCount", "recentCandlesBp"]);
   });
 
   it("a round the keeper marked id_mismatch is not served", async () => {
@@ -442,7 +494,7 @@ describe("restart safety", () => {
     const relay = createRelay({ chain: untouchableChain().chain, flushMs: 0, log: () => {}, contextOf: (id) => roundContextFromState(state, id) });
     return relay.handle({ method: "GET", path: "/context/1", ip: "x", body: "" }).then((r) => {
       expect(r.status).toBe(200);
-      expect(r.json).toEqual({ ticker: "AAPL", T: 15, candleCount: 3, recentCandlesBp: [] });
+      expect(r.json).toEqual({ ticker: "AAPL", T: 15, candleCount: 3, recentCandlesBp: [], candleSec: 300 });
     });
   });
 
@@ -462,6 +514,15 @@ describe("restart safety", () => {
     });
     store.save(state);
     expect(store.load(31337, ARENA).rounds[0]?.historyBp).toEqual([{ close: 1, high: 2, low: 0 }]);
+    // the new optional fields are validated too
+    Object.assign(state.rounds[0] as object, { historyEndTs: 1_800_000_000, mode: "replay" });
+    store.save(state);
+    expect(store.load(31337, ARENA).rounds[0]).toMatchObject({ historyEndTs: 1_800_000_000, mode: "replay" });
+    for (const extra of [{ historyEndTs: 1.5 }, { historyEndTs: "x" }, { historyEndTs: -1 }, { mode: "paper" }, { mode: 1 }]) {
+      store.save({ ...state, rounds: [{ ...(state.rounds[0] as object), ...extra } as never] });
+      expect(() => store.load(31337, ARENA), JSON.stringify(extra)).toThrow(StateError);
+    }
+    store.save(state);
     for (const bad of [[{ close: 1.5, high: 2, low: 0 }], [{ close: 1, high: 2 }], ["x"], "nope", [{ close: 2 ** 31, high: 2, low: 0 }]]) {
       (state.rounds[0] as { historyBp: unknown }).historyBp = bad;
       store.save(state);
@@ -482,7 +543,7 @@ describe("over real HTTP", () => {
     expect(ok.headers.get("access-control-allow-origin")).toBe("https://app.example");
     expect(ok.headers.get("content-type")).toBe("application/json");
     const json = (await ok.json()) as RoundContext;
-    expect(Object.keys(json)).toEqual(["ticker", "T", "candleCount", "recentCandlesBp"]);
+    expect(Object.keys(json)).toEqual(["ticker", "T", "candleCount", "recentCandlesBp", "candleSec", "historyEndTs", "mode"]);
     expect(json.recentCandlesBp.length).toBe(24);
 
     const other = await fetch(`${base}/context/1`, { headers: { origin: "https://evil.example" } });
@@ -522,7 +583,7 @@ describe("demo wiring", () => {
       const r = await fetch(`${base}/context/1`);
       expect(r.status).toBe(200);
       const body = (await r.json()) as RoundContext;
-      expect(body).toMatchObject({ ticker: "AAPL", candleCount: 3 });
+      expect(body).toMatchObject({ ticker: "AAPL", candleCount: 3, candleSec: 300, mode: "live" });
       expect(body.recentCandlesBp.length).toBe(24);
     } finally {
       await h.stop();

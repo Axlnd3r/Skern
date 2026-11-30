@@ -218,15 +218,20 @@ export async function startLoop(cfg: LoopConfig): Promise<LoopHandle> {
 
     let rc: RoundConfig;
     let historyBp: Candle[];
+    let historyEndTs: number | undefined;
     try {
-      ({ config: rc, historyBp } = await planRoundWithHistory(cfg.template, cfg.feed, now));
+      ({ config: rc, historyBp, historyEndTs } = await planRoundWithHistory(cfg.template, cfg.feed, now));
     } catch (e) {
       log(`not opening a round: ${errMsg(e)}`);
       return;
     }
     const fromBlock = (await ops.blockNumber()).toString();
     // The history of the bars used for this very config is stored with it (one provider call serves both).
-    const rec: StoredRound = { seq: (last?.seq ?? 0) + 1, cfg: serializeConfig(rc), fromBlock, stage: "planned", historyBp };
+    const rec: StoredRound = { seq: (last?.seq ?? 0) + 1, cfg: serializeConfig(rc), fromBlock, stage: "planned",
+      historyBp,
+      ...(historyEndTs !== undefined ? { historyEndTs } : {}),
+      mode: cfg.feed.mode,
+    };
     state.rounds.push(rec);
     save(); // persisted BEFORE anything is sent
     log(`round #${rec.seq}: planned (commitEnd ${rc.commitEnd}, T ${rc.T} bp)`);

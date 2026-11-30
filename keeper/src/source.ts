@@ -226,6 +226,20 @@ export const MAX_HISTORY_CANDLES = 50;
  * high/low, so that interval is left out rather than invented).
  */
 export function historyCandles(bars: readonly Bar[], intervalSec: number, fromTs: number, now: number, p0: bigint): Candle[] {
+  return historyCandlesWithEnd(bars, intervalSec, fromTs, now, p0).candles;
+}
+
+/**
+ * `historyCandles` plus `endTs`: the end (unix seconds, exclusive) of the newest history candle, in the clock of the
+ * bars (a replay feed has already shifted them to the present). Undefined when there is no candle.
+ */
+export function historyCandlesWithEnd(
+  bars: readonly Bar[],
+  intervalSec: number,
+  fromTs: number,
+  now: number,
+  p0: bigint,
+): { candles: Candle[]; endTs: number | undefined } {
   const p0f = p0ToFloat(p0);
   const perInterval = Math.floor(intervalSec / BAR_SEC);
   const byBucket = new Map<number, Map<number, Bar>>();
@@ -238,17 +252,20 @@ export function historyCandles(bars: readonly Bar[], intervalSec: number, fromTs
     m.set(b.t, b); // one bar per timestamp
   }
   const out: Candle[] = [];
+  const starts: number[] = [];
   for (const k of [...byBucket.keys()].sort((a, b) => a - b)) {
     const m = byBucket.get(k) as Map<number, Bar>;
     if (m.size !== perInterval) continue; // a missing bar: not a complete candle
     const inB = [...m.values()].sort((x, y) => x.t - y.t);
+    starts.push(k);
     out.push({
       close: toBps((inB[inB.length - 1] as Bar).close, p0f),
       high: toBps(Math.max(...inB.map((x) => x.high)), p0f),
       low: toBps(Math.min(...inB.map((x) => x.low)), p0f),
     });
   }
-  return out.slice(-MAX_HISTORY_CANDLES);
+  const lastStart = starts[starts.length - 1];
+  return { candles: out.slice(-MAX_HISTORY_CANDLES), endTs: lastStart === undefined ? undefined : lastStart + intervalSec };
 }
 
 /**
@@ -268,7 +285,7 @@ export async function planRoundWithHistory(
   t: RoundTemplate,
   feed: PriceFeed,
   now: number,
-): Promise<{ config: RoundConfig; historyBp: Candle[] }> {
+): Promise<{ config: RoundConfig; historyBp: Candle[]; historyEndTs?: number }> {
   const history = t.historySec ?? 24 * t.candleSec;
   const fromTs = now - history;
   const bars = await feed.bars(t.ticker, fromTs, now, BAR_SEC);
@@ -289,12 +306,14 @@ export async function planRoundWithHistory(
     ...roundTimes(t, now),
   };
   let historyBp: Candle[];
+  let historyEndTs: number | undefined;
   try {
-    historyBp = historyCandles(sorted, t.candleSec, fromTs, now, config.p0);
+    ({ candles: historyBp, endTs: historyEndTs } = historyCandlesWithEnd(sorted, t.candleSec, fromTs, now, config.p0));
   } catch {
     historyBp = [];
+    historyEndTs = undefined;
   }
-  return { config, historyBp };
+  return { config, historyBp, ...(historyEndTs !== undefined ? { historyEndTs } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------- source URL, replay
