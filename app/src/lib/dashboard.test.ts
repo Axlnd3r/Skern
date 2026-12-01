@@ -125,6 +125,9 @@ describe("statTiles", () => {
     expect(tiles.humanReveals?.value).toBe("0");
     expect(tiles.humanReveals?.note).toMatch(/3 per round/);
     expect(tiles.agentReveals?.value).toBe("6");
+    // both reveal tiles count settled rounds only, and say so
+    expect(tiles.humanReveals?.note).toMatch(/settled/i);
+    expect(tiles.agentReveals?.note).toMatch(/settled rounds only/i);
     expect(tiles.decided?.value).toBe("0");
     expect(tiles.decided?.note).toMatch(/3 reveals per side/);
     expect(tiles.humanAvg?.value).toBe("none yet");
@@ -162,6 +165,15 @@ describe("cardState", () => {
     const s = cardState(round({ id: 1n, humanScore: null, agentScore: 60 }));
     expect(s).toMatchObject({ kind: "no-result", counted: false, label: "Not counted" });
     expect(s.detail).toMatch(/consensus/i);
+  });
+
+  it("a settled round whose reveal counts failed to load says so, not that a side has no score", () => {
+    const s = cardState(round({ id: 1n, humanScore: 70, agentScore: 60, reveals: null }));
+    expect(s).toMatchObject({ kind: "no-result", counted: false, label: "Not counted" });
+    expect(s.detail).toMatch(/reveal counts could not be read/i);
+    expect(s.detail).not.toMatch(/no consensus score/i);
+    // with counts but a missing score, the old wording still applies
+    expect(cardState(round({ id: 2n, humanScore: null, agentScore: 60 })).detail).toMatch(/no consensus score/i);
   });
 
   it("void, open and unreadable rounds are not counted either", () => {

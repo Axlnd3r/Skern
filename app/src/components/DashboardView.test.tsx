@@ -252,6 +252,10 @@ describe("dashboard visuals with the chain data of today", () => {
     expect(html).toMatch(/Needs 3 humans and 3 agents in one round/);
     expect(html).toMatch(/No decided round yet, so there is no gap trend to draw/);
     expect(html).toMatch(/class="trend-empty-art"[^>]*aria-hidden="true"/);
+    // the sketch draws no curve or line between the marks: an empty chart must not read as a trend
+    const art = /<svg class="trend-empty-art"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+    expect(art).not.toMatch(/<path\b/);
+    expect(art).not.toContain("art-line");
   });
 
   it("counted rounds show who is ahead without the not counted frame and feed the trend", () => {

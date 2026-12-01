@@ -6,6 +6,8 @@ import { DX, HANDLE_R, LEFT_X, P0_LABEL, SLOT_X } from "../components/DrawChart"
 import { handleLabel } from "../lib/chartLabels";
 
 // Reads the real stylesheet: if a token or a button color is changed to something too faint, this fails.
+// The site is a dark chalkboard: "paper" is the board, "ink" the chalk (light), "card" a slab a little lighter than the
+// board, "shade" the darker color of the hard shadows, "on-ink" the dark text that sits on a chalk, yellow or green fill.
 //
 // LIMITS of the tiny CSS parser below: `rules` ignores @media wrappers (rules inside a media block are read as if
 // they were unconditional) and it does not model specificity or the cascade beyond "later wins in the order
@@ -133,7 +135,7 @@ function blend(fg: string, bg: string, alpha: number): string {
 /** Strokes that are decoration only (the information is in the labels and the zero line): see the stroke test. */
 const DECORATIVE_STROKES = new Set([".trend .trend-grid"]);
 
-/** Color of a 1px grid line: ink at --grid-pct over paper (the worst spot for text on the page). */
+/** Color of a 1px grid line: chalk (ink) at --grid-pct over the board (the lightest spot behind text, so the worst for light text). */
 function gridLine(): string {
   const pct = Number(/^(\d+(?:\.\d+)?)%$/.exec(tokens.get("--grid-pct") ?? "")?.[1]) / 100;
   const [p, i] = [rgb(token("--paper")), rgb(token("--ink"))];
@@ -355,6 +357,43 @@ describe("palette contrast (WCAG 2.x)", () => {
     check("muted on card", token("--muted"), card, 4.5);
   });
 
+  it("every page is dark: a dark board, chalk-light ink, a lighter card slab and a still darker shadow shade", () => {
+    expect(effective(":root").get("color-scheme")).toBe("dark");
+    expect(luminance(paper), "board").toBeLessThan(0.05);
+    expect(luminance(card), "card is not darker than the board").toBeGreaterThanOrEqual(luminance(paper));
+    expect(luminance(card), "card").toBeLessThan(0.08);
+    expect(luminance(token("--ink")), "chalk").toBeGreaterThan(0.7);
+    expect(luminance(token("--muted")), "muted chalk").toBeGreaterThan(0.3);
+    // The hard shadows are darker than the board (depth, not a glow) and still show against it.
+    expect(luminance(token("--shade")), "shade is darker than the board").toBeLessThan(luminance(paper));
+    expect(ratio(token("--shade"), paper), "shade is visible on the board").toBeGreaterThanOrEqual(1.1);
+    expect(effective("body").get("background-color")).toBe("var(--paper)");
+    expect(effective("body").get("color")).toBe("var(--ink)");
+    expect(effective(".card").get("background")).toBe("var(--card)");
+    for (const name of ["--shadow", "--shadow-sm"]) expect(tokens.get(name), name).toMatch(/var\(--shade\)$/);
+  });
+
+  it("no gradients, glow, blur or glass: shadows are hard offsets with no blur radius, the only gradient is the flat chalk grid", () => {
+    expect(css).not.toMatch(/blur\(|backdrop-filter|drop-shadow|radial-gradient|conic-gradient|filter\s*:/i);
+    const gradients = css.match(/[\w-]*gradient\(/g) ?? [];
+    expect(gradients.every((g) => g === "linear-gradient("), "only linear-gradient").toBe(true);
+    // the grid: two 1px lines from a chalk color-mix to transparent (a hard line, not a fade)
+    expect(effective("body").get("background-image")).toMatch(
+      /^linear-gradient\(color-mix\(in srgb, var\(--ink\) var\(--grid-pct\), transparent\) 1px, transparent 1px\),\s*linear-gradient\(90deg, color-mix\(in srgb, var\(--ink\) var\(--grid-pct\), transparent\) 1px, transparent 1px\)$/,
+    );
+    for (const n of parseTree(css)) {
+      for (const [prop, value] of n.decls) {
+        if (!/^(?:--shadow(?:-sm)?|box-shadow|text-shadow)$/.test(prop)) continue;
+        for (const layer of splitTop(value, ",")) {
+          if (/^(?:none|var\(--shadow(?:-sm)?\))$/.test(layer)) continue; // the tokens are checked on their own declaration
+          expect(layer, `${n.prelude} { ${prop}: ${layer} } has a blur radius`).toMatch(
+            /^(?:inset\s+)?-?[\d.]+(?:px|em)?\s+-?[\d.]+(?:px|em)?\s+0(?:px)?\s/,
+          );
+        }
+      }
+    }
+  });
+
   it("semantic text colors read on card and paper", () => {
     for (const name of ["--green", "--red", "--blue", "--ochre-ink"]) {
       check(`${name} text on card`, token(name), card, 4.5);
@@ -368,6 +407,13 @@ describe("palette contrast (WCAG 2.x)", () => {
     check(".notice text", resolve(notice.get("color")) as string, resolve(notice.get("background")) as string, 7);
     check(".sim-label text", resolve(sim.get("color")) as string, resolve(sim.get("background")) as string, 7);
     expect(notice.get("border")).toMatch(/2px solid/);
+    // The notice stays the loudest box on the board: a chalk-yellow frame (3:1 against the board and the card) and a thick edge.
+    expect(notice.get("border")).toMatch(/var\(--ochre\)/);
+    expect(resolve(notice.get("border-left-color"))).toBe(token("--ochre"));
+    expect(notice.get("border-left-width")).toBe("8px");
+    check(".notice frame on paper", token("--ochre"), paper, 3);
+    check(".notice frame on card", token("--ochre"), card, 3);
+    expect(resolve(notice.get("background")), "the notice is its own surface, not the board").not.toBe(paper);
   });
 
   it("text on every button variant", () => {
@@ -407,7 +453,12 @@ describe("palette contrast (WCAG 2.x)", () => {
       const bg = resolve(d.get("background")) ?? card;
       check(label, resolve(d.get("color")) as string, bg, 4.5);
     }
-    check(".tracker closing on current", resolve(effective(".tracker li .closing").get("color")) as string, token("--ink"), 4.5);
+    // "closing" inherits the current step's text color and is bold and underlined, so it is not marked by color alone.
+    const closing = effective(".tracker li .closing");
+    expect(closing.get("color")).toBeUndefined();
+    expect(closing.get("text-decoration")).toBe("underline");
+    expect(closing.get("font-weight")).toBe("700");
+    check(".tracker closing on current", resolve(effective(".tracker li", ".tracker li.current").get("color")) as string, token("--ink"), 4.5);
   });
 
   it("side highlights keep their text readable", () => {
@@ -432,9 +483,12 @@ describe("palette contrast (WCAG 2.x)", () => {
   });
 
   it("non-text marks are distinguishable (3:1) against the chart card", () => {
-    // Raw ochre is a highlighter fill (2.4:1 on the card): every ochre mark carries an ink outline, and an
-    // ochre-only line (a chart stroke) must use --ochre-ink instead.
-    for (const name of ["--blue", "--ochre-ink", "--tie", "--green", "--red", "--ink"]) check(`${name} mark on card`, token(name), card, 3);
+    // Ochre is a fill (tags, bars, the agent dot) that carries dark text; every ochre mark keeps a chalk outline, and an
+    // ochre-only line (a chart stroke) uses --ochre-ink.
+    for (const name of ["--blue", "--ochre", "--ochre-ink", "--tie", "--green", "--red", "--ink", "--muted"]) {
+      check(`${name} mark on card`, token(name), card, 3);
+      check(`${name} mark on paper`, token(name), paper, 3);
+    }
     for (const sel of [".mk-agent", ".tag", ".swatch"]) {
       expect(effective(sel).get("stroke") ?? effective(sel).get("border"), `${sel} needs an ink outline`).toMatch(/var\(--ink\)/);
     }
@@ -443,7 +497,10 @@ describe("palette contrast (WCAG 2.x)", () => {
   it("the ink outline stays visible on the tinted candle bodies", () => {
     check("ink on green tint", token("--ink"), token("--green-tint"), 7);
     check("ink on red tint", token("--ink"), token("--red-tint"), 7);
-    check("ink on ochre tag", token("--ink"), token("--ochre"), 4.5);
+    // Dark text sits on the bright fills: the tag and warn button (ochre), the primary button (green) and the current step (chalk).
+    check("on-ink on ochre tag", token("--on-ink"), token("--ochre"), 4.5);
+    check("on-ink on green button", token("--on-ink"), token("--green"), 4.5);
+    check("on-ink on the chalk of the current step", token("--on-ink"), token("--ink"), 4.5);
   });
 
   it("the commit countdown reads on the card in both styles (red warning text is 4.5:1, not color alone)", () => {
@@ -783,17 +840,27 @@ describe("palette contrast (WCAG 2.x)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the share card colors equal the stylesheet tokens they copy", () => {
+  it("the share card colors equal the stylesheet tokens they copy, and the page chrome uses the board color", () => {
     for (const [name, hex] of Object.entries(CARD_TOKENS)) expect(hex, name).toBe(token(name));
+    // layout.tsx takes the theme color of the browser chrome from the card theme: it is the board.
+    const layoutSrc = readFileSync(new URL("./layout.tsx", import.meta.url), "utf8");
+    expect(layoutSrc).toMatch(/colorScheme: "dark"/);
+    expect(layoutSrc).toContain('themeColor: CARD_TOKENS["--paper"]');
+    expect(CARD_TOKENS["--paper"]).toBe(token("--paper"));
     // The card's graph-paper line is the page's: ink at --grid-pct (a transparent color, so not a token of its own).
     const pct = Number(/^(\d+(?:\.\d+)?)%$/.exec(tokens.get("--grid-pct") ?? "")?.[1]) / 100;
     const [r, g, b] = rgb(token("--ink"));
     expect(CARD_GRID_LINE).toBe(`rgba(${r},${g},${b},${pct})`);
-    // The card is light paper: its text pairs hold the same ratios as on the site.
+    // The card is a dark chalkboard too: its text pairs hold the same ratios as on the site.
+    expect(luminance(CARD_TOKENS["--paper"]), "card board is dark").toBeLessThan(0.05);
+    expect(luminance(CARD_TOKENS["--shade"]), "card shadow is darker than the board").toBeLessThan(luminance(CARD_TOKENS["--paper"]));
+    check("card ink on board", CARD_TOKENS["--ink"], CARD_TOKENS["--paper"], 7);
     check("card ink on card", CARD_TOKENS["--ink"], CARD_TOKENS["--card"], 7);
     check("card muted on card", CARD_TOKENS["--muted"], CARD_TOKENS["--card"], 4.5);
     check("card ink on footer highlight", CARD_TOKENS["--ink"], CARD_TOKENS["--hilite"], 7);
     for (const name of ["--green", "--blue", "--ochre-ink"] as const) check(`card ${name} text on card`, CARD_TOKENS[name], CARD_TOKENS["--card"], 4.5);
+    // marks of the card (wicks, outlines, hatching, the dashed baseline, the score edges) are 3:1 against the slab
+    for (const name of ["--ink", "--muted", "--green", "--red", "--blue", "--ochre"] as const) check(`card ${name} mark on card`, CARD_TOKENS[name], CARD_TOKENS["--card"], 3);
   });
 
   it("the harness itself: a faint color is rejected, a color literal is caught", () => {
@@ -857,6 +924,8 @@ describe("palette contrast (WCAG 2.x)", () => {
     expect(blend("#000000", "#ffffff", 0.5)).toBe("#808080");
     expect(DECORATIVE_STROKES.has(".trend .trend-grid")).toBe(true);
     expect(ratio("#c9c3b4", "#f6f1e4")).toBeLessThan(4.5);
+    expect(ratio("#3a403d", "#1d2321")).toBeLessThan(4.5); // dark on dark is rejected
+    expect(ratio("#ecebe4", "#1d2321")).toBeGreaterThan(12);
     expect(ratio("#161513", "#ffffff")).toBeGreaterThan(15);
     expect(ratio("#000000", "#ffffff")).toBeCloseTo(21, 5);
   });

@@ -104,8 +104,9 @@ export function TrendChart({ rounds }: { rounds: readonly RoundSummary[] }) {
 }
 
 /**
- * The empty state: a sketch of the empty chart (zero line, two dashed marks where the first points will land) with the
- * rule in words. The sketch is decorative; the sentence carries the information.
+ * The empty state: a sketch of the empty chart (axis, zero line, three dashed marks resting on it) with the rule in
+ * words. The marks sit level on the zero line and no line joins them, so the sketch cannot be read as a trend. It is
+ * decorative; the sentence carries the information.
  */
 function TrendEmpty() {
   return (
@@ -113,11 +114,9 @@ function TrendEmpty() {
       <svg className="trend-empty-art" viewBox="0 0 220 120" aria-hidden="true" focusable="false">
         <line className="art-axis" x1="24" y1="10" x2="24" y2="108" />
         <line className="art-zero" x1="24" y1="60" x2="210" y2="60" />
-        <path className="art-line" d="M52 74 C 80 40, 104 92, 136 54 S 178 36, 196 46" />
         <circle className="art-mark" cx="64" cy="60" r="9" />
-        <rect className="art-mark" x="118" y="46" width="18" height="18" />
-        <rect className="art-mark" x="176" y="36" width="14" height="14" transform="rotate(45 183 43)" />
-        <path className="art-tick" d="M56 60 L72 60 M64 52 L64 68" />
+        <rect className="art-mark" x="112" y="51" width="18" height="18" />
+        <rect className="art-mark" x="164" y="53" width="14" height="14" transform="rotate(45 171 60)" />
       </svg>
       <div>
         <p>

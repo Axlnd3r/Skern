@@ -1,42 +1,46 @@
 /*
-  Semi-doodle look: ink-pen line work on warm paper. Every page is light.
-  - Up is green, down is red (as on a trading chart). HUMAN is pencil blue, AGENT/house is highlighter
-    ochre, so the two sides never share the red/green of price direction.
-  - 2px ink outlines, hand-made asymmetric corner radii, hard offset shadows, no blur, no gradients.
+  Chalkboard look: chalk-line work on a dark slate board. Every page is dark (color-scheme: dark).
+  - "ink" is the chalk: off-white lines and text. "paper" is the board, "card" a slightly lighter slab on it.
+  - Up is green, down is red (as on a trading chart). HUMAN is chalk blue, AGENT/house is chalk yellow, so the
+    two sides never share the red/green of price direction. All of them are tuned to read on the board.
+  - 2px chalk outlines, hand-made asymmetric corner radii, hard offset shadows in a darker shade (never a glow),
+    no blur, no gradients.
   - Movement (hover lift, press, nudge) exists only inside prefers-reduced-motion: no-preference.
   - globals.contrast.test.ts parses the tokens below: keep colors as literal hex in :root.
 */
 :root {
   /* palette */
-  --paper: #f6f1e4;
-  --paper-2: #e8e1cc;
-  --card: #fffdf6;
-  --ink: #161513;
-  --muted: #5c574c;
-  --green: #1a7a40;
-  --green-tint: #bfe6cc;
-  --red: #bf3329;
-  --red-tint: #f3c4bf;
-  --blue: #2b4fb8;
-  --ochre: #d99a00;
-  --ochre-ink: #7a5600;
-  --hilite: #fbe6a2;
-  --hilite-soft: #f5d36b;
-  --tie: #8a857a;
-  --on-dark: #fffdf6;
+  --paper: #1d2321;
+  --paper-2: #2d3531;
+  --card: #262d2a;
+  --ink: #ecebe4;
+  --muted: #a9ada3;
+  --green: #58c883;
+  --green-tint: #24503a;
+  --red: #f0746a;
+  --red-tint: #66302b;
+  --blue: #7fabee;
+  --ochre: #e2bb3c;
+  --ochre-ink: #ecc850;
+  --hilite: #3a3414;
+  --hilite-soft: #544a12;
+  --tie: #9ea297;
+  --on-ink: #161b19;
+  --shade: #0b0f0d;
+  color-scheme: dark;
 
   /* names used by components and older rules */
   --bg: var(--paper);
   --text: var(--ink);
   --orange: var(--ochre);
 
-  /* graph-paper grid: ink at this share over transparent */
+  /* chalk grid: chalk (ink) at this share over transparent */
   --grid-pct: 6%;
   --grid-size: 24px;
 
   /* shape */
-  --shadow: 3px 3px 0 var(--ink);
-  --shadow-sm: 2px 2px 0 var(--ink);
+  --shadow: 3px 3px 0 var(--shade);
+  --shadow-sm: 2px 2px 0 var(--shade);
   --r-card: 22px 6px 18px 5px / 6px 20px 5px 22px;
   --r-btn: 14px 4px 12px 4px / 4px 12px 4px 14px;
   --r-sm: 8px 3px 7px 3px / 3px 7px 3px 8px;
@@ -78,7 +82,7 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .notice {
   background: var(--hilite);
   color: var(--ink);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--ochre);
   border-left-width: 8px;
   border-left-color: var(--ochre);
   border-radius: var(--r-card);
@@ -105,15 +109,15 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 }
 .tracker li.todo { border-style: dashed; }
 .tracker li.done { background: var(--green-tint); color: var(--ink); }
-.tracker li.current { background: var(--ink); color: var(--on-dark); font-weight: 700; box-shadow: 2px 2px 0 var(--ochre); }
-.tracker li .closing { font-weight: 700; color: var(--hilite-soft); }
+.tracker li.current { background: var(--ink); color: var(--on-ink); font-weight: 700; box-shadow: 2px 2px 0 var(--ochre); }
+.tracker li .closing { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* Hints, notices and labels carry disclosures and instructions: body face, never smaller than 0.9rem. */
 .hint { font-family: var(--f-body); color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
 /* The hand face is only for short decorative annotations (a few words, see doodle/Annotation.tsx). Never for
    disclosures, hints or instructions; doodle.test.tsx fails if another component uses this class. */
 .note-hand { font-family: var(--f-hand); font-size: 1.2rem; line-height: 1.25; }
 
-/* Buttons: ink outline, hard shadow; they lift on hover and press flat (motion is gated below). */
+/* Buttons: chalk outline, hard dark shadow; they lift on hover and press flat (motion is gated below). */
 .btn {
   font-family: var(--f-body);
   border: 2px solid var(--ink);
@@ -128,11 +132,11 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   cursor: pointer;
   max-width: 100%;
 }
-.btn.primary { background: var(--green); color: var(--on-dark); width: 100%; padding: 13px; font-weight: 700; }
+.btn.primary { background: var(--green); color: var(--on-ink); width: 100%; padding: 13px; font-weight: 700; }
 .btn.ghost { background: transparent; box-shadow: none; }
 /* Colors never live inside @media (globals.contrast.test.ts cannot see them there). */
 .btn.ghost:hover:not(:disabled) { background: var(--card); }
-.btn.warn { background: var(--ochre); color: var(--ink); }
+.btn.warn { background: var(--ochre); color: var(--on-ink); }
 .btn:disabled, .btn.primary:disabled, .btn.ghost:disabled, .btn.warn:disabled {
   background: var(--paper-2);
   color: var(--muted);
@@ -147,7 +151,7 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .agents li { padding: 4px 0; border-bottom: 1px dashed var(--muted); }
 .tag {
   background: var(--ochre);
-  color: var(--ink);
+  color: var(--on-ink);
   border: 1.5px solid var(--ink);
   border-radius: var(--r-sm);
   padding: 0 6px;
@@ -159,7 +163,7 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   white-space: nowrap;
 }
 
-/* Charts: a sheet of paper with an ink frame. SVG text stays in the body face for legibility. */
+/* Charts: a slab of the board with a chalk frame. SVG text stays in the body face for legibility. */
 .chart {
   width: 100%;
   height: auto;
@@ -193,10 +197,10 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 /* The handle itself is an invisible, draggable, focusable circle on top of its mark; it draws only the focus/drag ring. */
 .chart .handle { fill: transparent; stroke: none; cursor: ns-resize; touch-action: none; }
 .chart .handle:focus-visible, .chart .handle.active { stroke: var(--blue); stroke-width: 3; }
-/* Recent real candles (draw chart): the same hatching as the drawn candles, but thin lines in the muted ink. */
+/* Recent real candles (draw chart): the same hatching as the drawn candles, but thin lines in the muted chalk. */
 .chart .hist-wick { stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
 .chart .hist-body { stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
-/* Live result chart: your path is dashed ink, a real candle that is still forming has a dashed outline and no hatching. */
+/* Live result chart: your path is dashed chalk, a real candle that is still forming has a dashed outline and no hatching. */
 .chart .series-body.own { stroke-dasharray: 4 3; }
 .chart .body.forming { fill: var(--card); stroke-dasharray: 4 3; }
 .live-result { display: grid; gap: 8px; margin-top: 12px; border-top: 2px dashed var(--muted); padding-top: 12px; }
@@ -233,7 +237,7 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .phase-clock { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: var(--r-sm); background: var(--card); color: var(--ink); }
 .phase-clock-label { font-family: var(--f-body); font-weight: 600; font-size: 0.95rem; }
 .phase-clock-time { font-family: var(--f-display); font-size: 2.2rem; line-height: 1.1; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
-/* Under 20 seconds: red ink, a thick red outline and a bold label (not color alone). No animation, so reduced motion needs nothing. */
+/* Under 20 seconds: red chalk, a thick red outline and a bold label (not color alone). No animation, so reduced motion needs nothing. */
 .phase-clock.warn { color: var(--red); border-color: var(--red); border-width: 4px; }
 .phase-clock.warn .phase-clock-label { font-weight: 800; }
 .link-btn { display: block; text-align: center; text-decoration: none; }
@@ -251,8 +255,8 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .pools > div:has(.tag-side.agent) { border-top: 6px solid var(--ochre); }
 .pools p { margin: 4px 0; }
 .tag-side { font-weight: 700; font-size: 0.85rem; padding: 0 3px; }
-.tag-side.human { color: var(--blue); box-shadow: inset 0 -0.4em 0 color-mix(in srgb, var(--blue) 16%, transparent); }
-.tag-side.agent { color: var(--ochre-ink); box-shadow: inset 0 -0.4em 0 color-mix(in srgb, var(--ochre) 32%, transparent); }
+.tag-side.human { color: var(--blue); box-shadow: inset 0 -0.4em 0 color-mix(in srgb, var(--blue) 12%, transparent); }
+.tag-side.agent { color: var(--ochre-ink); box-shadow: inset 0 -0.4em 0 color-mix(in srgb, var(--ochre) 20%, transparent); }
 .bet-form, .claim { display: grid; gap: 8px; margin-top: 12px; border-top: 2px dashed var(--muted); padding-top: 12px; }
 .bet-form fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 16px; flex-wrap: wrap; }
 .bet-form legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; font-weight: 600; }
@@ -281,7 +285,7 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   --c-human: var(--blue);
   --c-agent: var(--ochre);
   --c-tie: var(--tie);
-  /* raw ochre is a highlighter fill (2.4:1 on the card): chart lines in the agent color use the ink variant */
+  /* raw ochre is a fill (tags, bars) that carries dark text; chart lines and text in the agent color use the ink variant */
   --c-agent-ink: var(--ochre-ink);
 }
 .page.wide { max-width: 960px; }
@@ -337,7 +341,6 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .trend-empty p { margin: 0 0 6px; }
 .trend-empty-art { width: 220px; max-width: 100%; height: auto; flex: none; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .trend-empty-art .art-axis, .trend-empty-art .art-zero { stroke: var(--muted); stroke-dasharray: 5 5; }
-.trend-empty-art .art-line { stroke: var(--muted); stroke-dasharray: 2 5; }
 .trend-empty-art .art-mark { stroke-dasharray: 4 3; }
 details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 
@@ -352,7 +355,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .player p { margin: 4px 0; }
 .card.claim { border: 2px solid var(--ink); border-left: 8px solid var(--green); box-shadow: var(--shadow-sm); }
 
-/* Stage 2: doodle marks and panel chrome. Marks are decorative SVG (see components/doodle): ink strokes, never clickable. */
+/* Stage 2: doodle marks and panel chrome. Marks are decorative SVG (see components/doodle): chalk strokes, never clickable. */
 .doodle {
   display: block;
   flex: none;
@@ -422,7 +425,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .reveal [data-score-agent] { color: var(--ochre-ink); }
 .replay { display: grid; gap: 8px; }
 
-/* Site navigation: ink-outlined chips; the current page is highlighted (and marked with aria-current). */
+/* Site navigation: chalk-outlined chips; the current page is highlighted (and marked with aria-current). */
 .top nav { flex: 1 0 100%; }
 .nav-bar { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .nav-bar a {
@@ -461,9 +464,9 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 /* Motion: only for visitors who have not asked for less of it. */
 @media (prefers-reduced-motion: no-preference) {
   .btn { transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, background-color 0.12s ease-out; }
-  .btn:hover:not(:disabled) { transform: translate(-1px, -2px); box-shadow: 4px 5px 0 var(--ink); }
+  .btn:hover:not(:disabled) { transform: translate(-1px, -2px); box-shadow: 4px 5px 0 var(--shade); }
   .btn.ghost:hover:not(:disabled) { box-shadow: var(--shadow-sm); }
-  .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); transition-duration: 0.04s; }
+  .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--shade); transition-duration: 0.04s; }
   .tracker li { transition: background-color 0.2s ease-out; }
   .card.claim { transition: transform 0.12s ease-out, box-shadow 0.12s ease-out; }
   .card.claim:hover { transform: translate(-1px, -2px); box-shadow: var(--shadow); }

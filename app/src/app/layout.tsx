@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Anton, Caveat, Work_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/Providers";
+import { CARD_TOKENS } from "./api/card/theme";
 import "./globals.css";
 
 // Self-hosted by Next at build time; globals.css reads the CSS variables and keeps system fallbacks.
@@ -14,7 +15,9 @@ export const metadata: Metadata = {
   description: "Testnet, points only. Humans and agents predict the next 3 candles.",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+// Dark chalkboard on every page: the browser chrome and form controls follow. The literal board color lives in the
+// share card's theme file (the one place with color literals); globals.contrast.test.ts pins it to the --paper token.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, colorScheme: "dark", themeColor: CARD_TOKENS["--paper"] };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

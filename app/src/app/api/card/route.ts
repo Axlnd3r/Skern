@@ -95,7 +95,7 @@ function chip(label: string, score: number, edge: string, textColor: string): Re
       border: `3px solid ${C.ink}`,
       borderLeft: `14px solid ${edge}`,
       borderRadius: 10,
-      boxShadow: `4px 4px 0 ${C.ink}`,
+      boxShadow: `4px 4px 0 ${C.shade}`,
     },
     h({ fontSize: 24, fontWeight: 700, color: C.ink }, label),
     h({ fontFamily: DISPLAY, fontSize: 46, lineHeight: 1.1, color: textColor }, String(score)),
@@ -125,7 +125,7 @@ function card(p: CardParams): ReactElement {
         color: C.ink,
         border: `4px solid ${C.ink}`,
         borderRadius: "28px 8px 24px 6px",
-        boxShadow: `14px 14px 0 ${C.ink}`,
+        boxShadow: `14px 14px 0 ${C.shade}`,
       },
       h(
         { flexShrink: 0, justifyContent: "space-between", alignItems: "flex-end", height: 48 },
@@ -150,7 +150,7 @@ function card(p: CardParams): ReactElement {
         ),
       ),
       h(
-        { flexShrink: 0, fontSize: 18, lineHeight: 1.35, color: C.ink, background: C.hilite, border: `2px solid ${C.ink}`, borderRadius: 10, padding: "10px 14px" },
+        { flexShrink: 0, fontSize: 18, lineHeight: 1.35, color: C.ink, background: C.hilite, border: `2px solid ${C.ochre}`, borderRadius: 10, padding: "10px 14px" },
         CARD_FOOTER,
       ),
     ),

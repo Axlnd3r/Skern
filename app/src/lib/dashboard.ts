@@ -92,9 +92,9 @@ export function statTiles(s: DashStats): StatTile[] {
       id: "humanReveals",
       label: "Human reveals",
       value: String(s.humanReveals),
-      note: s.humanReveals === 0 ? `No human has revealed yet; a round needs ${QUORUM_MIN_REVEALS} per round to count.` : `Revealed entries; ${QUORUM_MIN_REVEALS} per round are needed to count.`,
+      note: s.humanReveals === 0 ? `No human has revealed in a settled round yet; a round needs ${QUORUM_MIN_REVEALS} per round to count.` : `Revealed entries in settled rounds only; ${QUORUM_MIN_REVEALS} per round are needed to count.`,
     },
-    { id: "agentReveals", label: "Agent reveals", value: String(s.agentReveals), note: "House agents and any other agents." },
+    { id: "agentReveals", label: "Agent reveals", value: String(s.agentReveals), note: "House agents and any other agents, in settled rounds only." },
     {
       id: "decided",
       label: "Decided rounds",
@@ -134,6 +134,7 @@ export function cardState(r: RoundSummary): CardState {
       detail: `Below quorum: ${r.reveals.human} human, ${r.reveals.agent} agent reveals; ${QUORUM_MIN_REVEALS} needed per side.`,
     };
   }
+  if (r.reveals === null) return { kind: "no-result", counted: false, label: "Not counted", detail: "Reveal counts could not be read, so there is no result." };
   const o = outcomeOf(r);
   if (o === "human") return { kind: "human", counted: true, label: "Human ahead", detail: "The Human consensus scored higher." };
   if (o === "agent") return { kind: "agent", counted: true, label: "Agent ahead", detail: "The Agent consensus scored higher." };
@@ -240,8 +241,8 @@ export type MiniGeometry = {
 
 /**
  * Pixel geometry for the three candles of the real path and of each consensus path that exists, in bp relative to P0
- * (`open_1 = 0`, `open_i = close_(i-1)`). The y range fits every drawn value (and at least the round's drawing bound),
- * the same rule as the other charts. Display only.
+ * (`open_1 = 0`, `open_i = close_(i-1)`). The y range is fitted to the drawn data with a 10 bp minimum
+ * (`miniRange`), not to the round's drawing bound, so small moves stay readable on a small card. Display only.
  */
 export function miniGeometry(m: MiniModel): MiniGeometry {
   const all: Candle[] = [...m.real, ...(m.agent ?? []), ...(m.human ?? [])];

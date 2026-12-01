@@ -281,6 +281,19 @@ describe("the comparison after 'Show my result'", () => {
     expect(q("[data-testid=reward]")?.textContent).not.toMatch(/already claimed/);
   });
 
+  it("'Show my result' resets when the address changes from /reveal?round=2 to /reveal (another round)", () => {
+    state.search = "?round=2";
+    show();
+    expect(q("[data-testid=result-comparison]")).not.toBeNull();
+    expect(container.textContent).toMatch(/round #2/);
+    state.search = "";
+    act(() => root.render(<Reveal />));
+    expect(container.textContent).toMatch(/round #3/);
+    expect(q("[data-testid=result-comparison]")).toBeNull(); // the gate is closed again for the other round
+    expect(container.textContent).toMatch(/Show my result/);
+    state.search = "";
+  });
+
   it("the player reads (polled) are switched on only once the round is settled", () => {
     state.phase = "play";
     state.playerCalls = [];
