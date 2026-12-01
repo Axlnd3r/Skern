@@ -422,7 +422,70 @@ MCP tools: `list_rounds`, `get_round`, `get_consensus`, `submit_path`, `get_my_r
 - [ ] **Step 2:** A short "How your score works" explainer (close 50%, range 20%, direction 30%; 0-100) next to the score, in plain words.
 - [ ] **Step 3:** Without the endpoint (keeper down) the page works as today. All app tests, lint and build pass. Commit `feat(app): live result view with provisional score (Task 23)`.
 
+### Task 24: Keeper context metadata (added 2026-11-30)
+
+**Why:** the user asked that the draw chart say what it shows (ticker, 5-minute candles, the time range, replay or live). `/context` carries no timing or mode.
+
+**Files:** `keeper/src/context.ts`, `keeper/src/relay.ts` (only if the response type needs it), `keeper/src/demo.ts`, `keeper/test/`. The extra fields are optional for house agents (`agents/src/house/types.ts` is not changed; agents ignore unknown fields — verify their parser does).
+
+**Interfaces:** `GET /context/:id` adds `candleSec` (int), `historyEndTs` (unix seconds, end of the newest COMPLETE history candle on the candle grid; not the P0 time, which comes from a later 1-minute bar; already shifted in replay), `mode: "live" | "replay"`. No price, no p0. Tests pin the new fields and that the house runner still accepts the response.
+
+### Task 25: Draw screen clarity: countdown, chart caption, percent units (added 2026-11-30)
+
+**Why:** user feedback on the 2026-11-30 rehearsal: a visible countdown to the commit close next to the chart; a caption that says what the chart is (so a player does not need TradingView to understand it); percent instead of bp.
+
+**Files:** `app/src/**` and tests. Depends on Task 24 (fields optional: without them the caption omits times).
+
+- [ ] **Step 1: Countdown** next to the chart and the Commit button during commit (and reveal) phases: big `mm:ss`, turns warning-colored under 20 s, says what closes ("Commit closes in"). Reduced-motion safe.
+- [ ] **Step 2: Caption:** "AAPL · 5-minute candles · last N candles up to now (HH:MM–HH:MM UTC)" plus "Replay of a past session, shifted to now" when `mode = replay`; x-axis time ticks under the history (every 3rd candle) and "+5m/+10m/+15m" under the 3 drawable candles. Explain in one line: "Draw where you think the next three 5-minute candles will go."
+- [ ] **Step 3: Percent units app-wide** for display: axis labels, tables, facts, tooltips show `±0.45%` (bp/100, two decimals) formatted from integers with a single tested formatter (no float in any scoring path; drag and stored values stay int bp). Every place that showed bp switches, including /market and /reveal.
+- [ ] **Step 4:** tests, typecheck, build. Commit `feat(app): commit countdown, chart caption and percent units (Task 25)`.
+
+### Task 26: Result comparison and insights (added 2026-11-30)
+
+**Why:** the settled result is confusing (user feedback): a player wants to see the real candles against their own drawing and against the human and agent consensus, and to know who was closer and why.
+
+**Files:** `app/src/**` and tests.
+
+- [ ] **Step 1: Comparison chart** after "Show my result" (keep the spoiler gate): real candles with the player's path, the human consensus and the agent consensus overlaid (toggleable series, legend), same chart geometry as the draw chart, history on the left.
+- [ ] **Step 2: Scoreboard:** your score (computed with shared `score()` from your revealed path and the on-chain real candles, or "not revealed"), human consensus score and agent consensus score (on chain `consensusScores`), flat baseline (`baselineScore`), the winner of the market side, your reward if any. No new scoring formula.
+- [ ] **Step 3: Insights in plain words**, derived only from facts (no hidden score): who was closer and by how many points; per candle: direction right or wrong, close off by x%; "your best candle"; one line on how the score is made (close 50%, range 20%, direction 30%).
+- [ ] **Step 4:** the stepwise replay player ("Candle 1 of 3 revealed") gets an obvious Next/Play control or autoplays (reduced-motion: show all). Tests, typecheck, build. Commit `feat(app): result comparison and insights (Task 26)`.
+
+### Task 28: Dashboard visuals (added 2026-11-30)
+
+**Why:** the user finds the dashboard empty: with no decided round it shows only text. It should be visual even with few rounds, and stay honest (no made-up history).
+
+**Files:** `app/src/**` and tests. After Task 26 (reuses its comparison chart pieces), before Task 27.
+
+- [ ] **Step 1: Stat tiles** from chain data only: rounds played, settled rounds, human entries, agent entries, decided rounds (human vs agent wins), average human and agent consensus score.
+- [ ] **Step 2: Per-round cards with a mini chart** for every settled round (including below-quorum ones, clearly labeled "not counted"): the real 3 candles with the agent consensus and the human consensus (when present), score chips, replay/live label when known. Click opens that round's result.
+- [ ] **Step 3: Agent leaderboard:** each house agent (labeled house) and each human address (shortened) with rounds played and average score, computed with shared `score()` from revealed paths and on-chain real candles (no new formula). Humans only appear if they revealed.
+- [ ] **Step 4: Gap trend** stays (human minus agent per decided round) and shows an empty-state illustration plus "needs 3 humans and 3 agents in a round" instead of plain text. Charts follow the dataviz rules (direct labels, accessible colors, no chartjunk). Tests, typecheck, build. Commit `feat(app): dashboard visuals (Task 28)`.
+
+### Task 27: Dark chalkboard theme (added 2026-11-30, supersedes the light paper decision)
+
+**Why:** the user asked for a dark look. Chosen style: chalkboard (dark slate board, chalk-white ink lines and text, candle red/green, the doodle character kept). No AI-slop look (no gradients, glass, neon).
+
+**Files:** `app/src/**` (tokens in globals.css, components that hardcode colors, `/api/card` share image), tests (contrast and style guards updated to the dark palette, AA for text and chart marks).
+
+- [ ] **Step 1:** dark tokens; all pages; notice stays legible; charts (hatching, wicks, handles, labels) readable on dark; share card dark too.
+- [x] **Step 2:** contrast tests updated to the new tokens (AA 4.5:1 text, 3:1 marks); 360 px check. Commit `feat(app): dark chalkboard theme (Task 27)`. Done: 153db73.
+
+### Task 29: Wide layout, compact notice, trading-style charts (added 2026-12-01)
+
+**Why:** user feedback after a browser walkthrough (2026-12-01): every page is a ~530 px column on a 1280 px screen (the reveal page is ~2100 px tall), every box has the same weight, the full notice takes ~180 px on top of every page, the house-agent card repeats everywhere, and the draw chart is small and mostly empty (±5% scale with three flat handles). The user chose: a wide two-column layout, a compact notice plus full text in a footer, and charts in the visual conventions of a professional trading chart (the user named TradingView as the reference for the chart LOOK only: no TradingView name, logo or library). The chalkboard style stays everywhere outside the chart plot areas.
+
+**Files:** `app/src/**` and tests. Display only: no change to scoring, commit, reveal, relay, market or claim logic; drag values stay int bp and clamped exactly as today; the "Show my result" spoiler gate stays.
+
+- [ ] **Step 1: Layout.** Page container up to about 1180 px. At >= 960 px, `/draw`, `/reveal` and `/market` use two columns: chart column (about 2/3) and a side panel (countdown, primary action, scores/facts). Home puts the round card and the account panel side by side. Below 960 px one column in the current order. No horizontal scroll at 360 px. One primary (filled) button per screen; the rest secondary.
+- [ ] **Step 2: Notice.** A compact one-line notice always visible under the nav on every page, still containing: testnet, points only, no real money, not available for trading by US users, not endorsed by Base (link or `<details>` to the full text allowed). The full current notice copy, unchanged, in a footer on every page. Both pass the contrast tests. The house-agent list card only on Home and Dashboard; agents keep their `house` label wherever they appear.
+- [ ] **Step 3: Charts (DrawChart, the reveal/result chart, the comparison chart, dashboard mini charts).** Trading-chart conventions on the dark board: solid candle bodies (green up, red down) with thin wicks; price scale on the RIGHT in percent at round ticks with faint horizontal grid lines; time axis at the bottom; crosshair on hover/drag with the value label on the right scale; y range fitted to the shown data (history + drawn/real/consensus candles) with padding and a sensible minimum, instead of a fixed ±bound, while the drag clamp keeps using the round's bounds. Bigger candles; handle hit areas >= 24 px. Human and agent consensus overlays stay distinguishable (blue / yellow, outlined) and keep the legend. Long explanation paragraphs move behind a "How this works" disclosure.
+- [ ] **Step 4:** pointer/drag tests updated for the new scale (a non-default range case must still map the finger to the committed value), contrast tests for new surfaces, tests, typecheck, build, screenshots at 1280 and 360 px. Commit `feat(app): wide layout, compact notice, trading-style charts (Task 29)`.
+
 ## Review follow-ups (open minors carried forward)
+
+- **Task 27 (2026-12-01), APPROVE, 153db73.** Open minors: (1) contrast test does not pin how `api/card/route.ts` applies the card tokens (board, footer); sample PNG pixels in `cardRoute.test.ts`. (2) Selector-level contrast pairs only checked for a fixed list; add a loop over every rule whose background resolves to a token. (3) The gradient guard only checks `linear-gradient(`; assert only `body` declares a gradient. (4) `DashboardView.test.tsx:255` `?? ""` fallback can make the no-path check vacuous; assert `art` is non-empty. (5) Unused failing pairs: red `.error` on yellow 4.41, muted on green done-step 4.03, blue Human tag on yellow 4.37; recheck if markup moves there.
 
 - **Tasks 21-23 (2026-11-30), approved and committed (f364af3, 6da9c3f, bd93880).** Open minors: (1) the draw-page history has no "replay" label because `/context` carries no mode; add `mode` to the context (keeper) and show it on `/draw`. (2) A settled round whose keeper restarted after `settleDeadline` answers `/live` with 503; the app no longer needs it (settled view reads the chain). (3) The live view loads the browser-saved path without the entry hash (display-only, labeled not revealed). (4) `ResultChart` keeps its own `SLOTS_PLAIN`/`BODY_W`/`OFFSET`. (5) No `lint` script in app; typecheck + build are the gate. (6) Populated `/reveal` and 360 px not checked in a real browser by the implementer: check during the recording round. Demo runbook: `docs/demo-script.md`.
 
