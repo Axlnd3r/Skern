@@ -4,7 +4,7 @@
 // Run (needs a TypeScript runner, for example `pnpm dlx tsx keeper/src/demo.ts`; environment in keeper/.env.example):
 //   RPC_URL, CHAIN_ID, ARENA_ADDRESS, KEEPER_PRIVATE_KEY, TWELVEDATA_API_KEY
 //   optional: DEMO_TICKER, DEMO_ENTRY_STAKE, DEMO_REPLAY_OFFSET_SEC, KEEPER_STATE_DIR, RELAY_PORT, RELAY_HOST,
-//             RELAY_ALLOW_ORIGIN, MINE_ON_TICK (anvil only)
+//             RELAY_ALLOW_ORIGIN, MINE_ON_TICK (anvil only), TICKER_MIN_INTERVAL_SEC (GET /ticker, default 300 here)
 //
 // A real-candle demo needs the US session (about 21:30 to 04:00 WIB): outside it the feed has no fresh bars
 // and no round is opened. Set DEMO_REPLAY_OFFSET_SEC (a past session shifted into the present) to run a round
@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { roundContextFromState } from "./context";
 import { createLiveService, liveRoundFromState } from "./live";
+import { createTickerService, tickerSettingsFromEnv } from "./ticker";
 import { Mutex } from "./lock";
 import type { LoopOps } from "./ops";
 import { startLoop, type LoopHandle } from "./loop";
@@ -31,6 +32,12 @@ export const DEMO_MARKET_SEC = 60;
 
 /** Seconds after a window ends before its bars are read for good (loop) or shown as complete (live endpoint). */
 export const DEMO_DATA_DELAY_SEC = 60;
+
+/**
+ * Default ticker read interval while rounds run: at most 288 provider reads a day, which leaves most of the adapter's
+ * 700/day for the round loop and the live endpoint (settlement must never starve). `TICKER_MIN_INTERVAL_SEC` overrides.
+ */
+export const DEMO_TICKER_MIN_INTERVAL_SEC = 300;
 
 export interface DemoTemplateOptions {
   ticker?: string;
@@ -88,6 +95,7 @@ export async function startDemo(o: DemoOptions = {}): Promise<DemoHandle> {
   const withReplay = (f: PriceFeed): PriceFeed => (replayOffset !== undefined ? replayFeed(f, replayOffset) : f);
   const feed: PriceFeed = withReplay(throttleFeed(source));
   const liveFeed: PriceFeed = withReplay(source);
+  const tickerSettings = tickerSettingsFromEnv(env, DEMO_TICKER_MIN_INTERVAL_SEC);
   const stateDir = env.KEEPER_STATE_DIR ?? join(homedir(), ".consensus-path", "keeper");
   const lock = new Mutex();
 
@@ -104,6 +112,9 @@ export async function startDemo(o: DemoOptions = {}): Promise<DemoHandle> {
       delaySec: DEMO_DATA_DELAY_SEC,
       log,
     }).get,
+    // GET /ticker: the Home page's moving chart. Lazy, one provider read per TICKER_MIN_INTERVAL_SEC (default 300 here), shares the adapter's
+    // per-minute and per-day request caps with the loop and the live endpoint.
+    tickerOf: createTickerService({ feed: liveFeed, nowMs: o.nowMs, log, ...tickerSettings }).get,
     queueStore: new FileQueueStore(join(stateDir, "relay-queue.json")),
     allowOrigins: (env.RELAY_ALLOW_ORIGIN ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     log,

@@ -10,6 +10,9 @@
 //   GET  /live/:id      the real candles so far (bp relative to P0), see live.ts and `liveOf`. At most one provider call
 //                       per round per minute however many clients poll. 404 unknown round or before marketEnd,
 //                       503 when the feed failed and nothing is cached.
+//   GET /ticker         the live 5-minute candles of the demo ticker for the app's Home page, see ticker.ts and `tickerOf`.
+//                       At most one provider call per TICKER_MIN_INTERVAL_SEC however many clients poll. Bare JSON
+//                       (the shared interface of plan Task 30), 503 {"error":"UNAVAILABLE"} when there was never a good read.
 //
 // Trade-off (accepted in D1): the keeper sees a human's path from the moment it is submitted, before the
 // reveal window. A request that arrives during the commit window is verified and QUEUED (202); the queue is
@@ -35,6 +38,7 @@ import { hashPath } from "../../agents/src/salt";
 import { isValid, type Candle, type Path } from "../../shared/score";
 import type { Mutex } from "./lock";
 import type { LiveResponse, LiveResult } from "./live";
+import type { TickerResponse, TickerResult } from "./ticker";
 import { arenaAbi, revertName, shortMessage, type KeeperDeps } from "./rounds";
 import { StateError, writeFileAtomic } from "./state";
 
@@ -284,6 +288,14 @@ export interface RelayOptions {
    * minute) and never throw for a feed error. Without it the route does not exist (404 NOT_FOUND).
    */
   liveOf?: (id: bigint) => Promise<LiveResult>;
+  /**
+   * Source of `GET /ticker` (see `createTickerService`). It may call the feed but must cache (one call per interval)
+   * and never throw for a feed error. Without it the route does not exist (404 NOT_FOUND).
+   */
+  tickerOf?: () => Promise<TickerResult>;
+  /** Ticker requests per client IP: sustained per minute (default 60) and burst (default 10). Separate from the others. */
+  tickerPerMin?: number;
+  tickerBurst?: number;
   /** Live requests per client IP: sustained per minute (default 60) and burst (default 10). Separate from the others. */
   livePerMin?: number;
   liveBurst?: number;
@@ -298,7 +310,7 @@ export interface RelayResponse {
   status: number;
   body: { ok: boolean; code: string; message: string; tx?: string };
   /** Set by a successful `GET /context/:id`: the JSON sent on the wire INSTEAD of `body` (exactly a `RoundContext`). */
-  json?: RoundContext | LiveResponse;
+  json?: RoundContext | LiveResponse | TickerResponse | { error: "UNAVAILABLE" };
 }
 
 export interface RelayRequest {
@@ -385,6 +397,7 @@ export function createRelay(opts: RelayOptions): Relay {
   const allow = perIpLimiter(ratePerMin, burst);
   const allowContext = perIpLimiter(opts.contextPerMin ?? 60, opts.contextBurst ?? 10);
   const allowLive = perIpLimiter(opts.livePerMin ?? 60, opts.liveBurst ?? 10);
+  const allowTicker = perIpLimiter(opts.tickerPerMin ?? 60, opts.tickerBurst ?? 10);
   // The global bucket is charged only for a request that passed strict parsing and `isValid`, so junk from a few
   // clients cannot use up the budget of real reveals (the per-client bucket above already limits junk).
   const allowGlobal = (): boolean => take(globalBucket, globalPerMin, globalPerMin);
@@ -643,6 +656,22 @@ export function createRelay(opts: RelayOptions): Relay {
     return { status: 200, body: { ok: true, code: "OK", message: "ok" }, json: out.data };
   }
 
+  // -------- ticker (cached read of the feed)
+  async function ticker(req: RelayRequest): Promise<RelayResponse> {
+    if (req.method !== "GET") return res(405, false, "METHOD_NOT_ALLOWED", "use GET");
+    if (!allowTicker(req.ip)) return res(429, false, "RATE_LIMITED", "too many requests");
+    let out: TickerResult;
+    try {
+      out = await (opts.tickerOf as () => Promise<TickerResult>)();
+    } catch {
+      return res(500, false, "INTERNAL", "internal error");
+    }
+    if (out.kind === "unavailable") {
+      return { status: 503, body: { ok: false, code: "UNAVAILABLE", message: "the ticker is not available right now, retry shortly" }, json: { error: "UNAVAILABLE" } };
+    }
+    return { status: 200, body: { ok: true, code: "OK", message: "ok" }, json: out.data };
+  }
+
   // -------- request routing (no sockets)
   async function handle(req: RelayRequest): Promise<RelayResponse> {
     if (req.path === "/health") {
@@ -650,6 +679,7 @@ export function createRelay(opts: RelayOptions): Relay {
     }
     if (opts.contextOf && req.path.startsWith("/context/")) return context(req);
     if (opts.liveOf && req.path.startsWith("/live/")) return live(req);
+    if (opts.tickerOf && req.path === "/ticker") return ticker(req);
     if (req.path !== "/reveal") return res(404, false, "NOT_FOUND", "unknown path");
     if (req.method !== "POST") return res(405, false, "METHOD_NOT_ALLOWED", "use POST");
     if (!allow(req.ip)) return res(429, false, "RATE_LIMITED", "too many requests"); // per client; the global bucket is charged in `reveal`
@@ -692,7 +722,8 @@ export function createRelay(opts: RelayOptions): Relay {
   const onRequest = (rq: IncomingMessage, rs: ServerResponse): void => {
     const path = (rq.url ?? "").split("?")[0] ?? "";
     const isGetPath =
-      (opts.contextOf !== undefined && path.startsWith("/context/")) || (opts.liveOf !== undefined && path.startsWith("/live/"));
+      (opts.contextOf !== undefined && path.startsWith("/context/")) || (opts.liveOf !== undefined && path.startsWith("/live/")) ||
+      (opts.tickerOf !== undefined && path === "/ticker");
     if (rq.method === "OPTIONS" && (path === "/reveal" || isGetPath)) {
       const origin = rq.headers.origin;
       const headers: Record<string, string> = { "content-length": "0" };
