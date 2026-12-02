@@ -66,14 +66,16 @@ describe("LiveResultView while the candles form", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toMatch(/1.*\+0\.04%.*\+0\.03%.*\+0\.01%.*same/);
     expect(rows[1]?.textContent).toMatch(/2 \(forming\)/);
-    // the chart marks the forming real candle (dashed, no hatching) and says so
+    // the chart marks the forming real candle (dashed outline, no solid fill) and says so
     const real = [...container.querySelectorAll('[data-series="real"]')];
     expect(real).toHaveLength(2);
     expect(real[0]?.getAttribute("data-forming")).toBeNull();
     expect(real[1]?.getAttribute("data-forming")).toBe("true");
     expect(real[1]?.querySelector("rect")?.getAttribute("class")).toContain("forming");
     expect(real[1]?.querySelector("rect")?.getAttribute("fill")).toBeNull();
-    expect(real[0]?.querySelector("rect")?.getAttribute("fill")).toMatch(/^url\(#hatch-/);
+    // a complete real candle is solid by direction (0 -> 3 closes above its open: green), with no fill attribute of its own
+    expect(real[0]?.querySelector("rect")?.getAttribute("class")).toBe("body up");
+    expect(real[0]?.querySelector("line")?.getAttribute("class")).toBe("wick up");
     expect(text("[data-testid=forming-label]")).toBe("forming");
     expect(text(".legend")).toMatch(/still forming/);
   });

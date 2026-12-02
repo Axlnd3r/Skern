@@ -4,12 +4,13 @@
 // Nothing here scores anything. Consensus scores and the baseline are the values the contract stored; every score of
 // an entry was computed in `history.ts` with the shared `score` over the revealed on-chain path and the on-chain real
 // candles. The averages below are display statistics over those integers (integer math: tenths are floored, no float).
-// Pixel geometry (the only rounding, display only) uses `bpToY` like the other charts.
+// Pixel geometry (the only rounding, display only) uses `makeScale` (chartScale.ts) like the other charts.
 
 import type { Candle, Path } from "../../../shared/score";
 import { QUORUM_MIN_REVEALS, hasQuorum, outcomeOf, tally, type LeaderRow, type RoundSummary } from "./history";
 import { HOUSE_AGENTS } from "./disclaimer";
-import { bpToY } from "./path";
+import { formatPercent } from "./percent";
+import { fitRange, makeScale, niceTicks, type Range } from "./chartScale";
 
 // ---- Text helpers ----
 
@@ -189,13 +190,16 @@ export function miniModel(r: RoundSummary): MiniModel | null {
 }
 
 export const MINI_W = 300;
-export const MINI_H = 170;
-const MINI_TOP = 14;
-const MINI_BOTTOM = 146;
-/** Slot centers of candles 1..3, and the offset of each series inside a slot. */
-const MINI_SLOTS = [58, 150, 242] as const;
-const MINI_OFFSET = { real: -24, agent: 0, human: 24 } as const;
-export const MINI_BODY_W = 14;
+export const MINI_H = 176;
+const MINI_TOP = 12;
+const MINI_BOTTOM = 148;
+/** The plot starts here; the price labels (percent) end at MINI_LABEL_X, the plot ends left of the widest of them. */
+export const MINI_PLOT_LEFT = 6;
+export const MINI_LABEL_X = MINI_W - 6;
+/** The mini chart text size in svg units (globals.css `.chart.mini .axis`) and its average glyph width in em. */
+const MINI_FONT = 13;
+const MINI_OFFSET = { real: -22, agent: 0, human: 22 } as const;
+export const MINI_BODY_W = 16;
 
 export type MiniSeriesId = "real" | "agent" | "human";
 
@@ -212,43 +216,42 @@ export type MiniCandle = {
   close: number;
 };
 
-const INT32_MAX = 2147483647;
-
 /** Smallest half-range of the mini chart in bp (0.10%), so a flat round still has an axis. */
 const MINI_MIN_RANGE = 10;
-
-/**
- * Half-range of the mini chart in bp: fits every drawn value plus a 10% margin so nothing touches the frame, at least
- * MINI_MIN_RANGE. It fits the data (not the draw chart's 5 * T) so small moves stay readable on a small card; the
- * axis labels show the range in percent.
- */
-export function miniRange(candles: readonly Candle[]): number {
-  let needed = 0;
-  for (const c of candles) for (const v of [c.close, c.high, c.low]) if (Number.isFinite(v)) needed = Math.max(needed, Math.abs(v));
-  const padded = needed + Math.floor(needed / 10) + 1;
-  return Math.min(INT32_MAX, Math.max(MINI_MIN_RANGE, padded));
-}
 
 export type MiniGeometry = {
   top: number;
   bottom: number;
   zeroY: number;
-  /** Half-range of the y axis in bp. */
-  range: number;
+  /** Right edge of the plot: the price labels sit to its right, in a gutter that fits the longest of them. */
+  plotRight: number;
+  /** The visible range in bp (fitted to the drawn data, P0 always inside). */
+  range: Range;
+  /** Round price-scale ticks: value in bp and its y pixel (an integer). */
+  ticks: { value: number; y: number }[];
   slots: readonly number[];
   series: { id: MiniSeriesId; candles: MiniCandle[] }[];
 };
 
 /**
  * Pixel geometry for the three candles of the real path and of each consensus path that exists, in bp relative to P0
- * (`open_1 = 0`, `open_i = close_(i-1)`). The y range is fitted to the drawn data with a 10 bp minimum
- * (`miniRange`), not to the round's drawing bound, so small moves stay readable on a small card. Display only.
+ * (`open_1 = 0`, `open_i = close_(i-1)`). The range is fitted to the drawn data with a 10 bp minimum around P0 (the
+ * trading-chart way, not the round's drawing bound), so small moves stay readable on a small card. Display only.
  */
 export function miniGeometry(m: MiniModel): MiniGeometry {
   const all: Candle[] = [...m.real, ...(m.agent ?? []), ...(m.human ?? [])];
-  const range = miniRange(all);
-  const plotH = MINI_BOTTOM - MINI_TOP;
-  const y = (bp: number): number => MINI_TOP + Math.round(bpToY(bp, plotH, range));
+  const range = fitRange(
+    all.flatMap((c) => [c.close, c.high, c.low]),
+    MINI_MIN_RANGE,
+  );
+  const scale = makeScale(range, MINI_TOP, MINI_BOTTOM - MINI_TOP);
+  const y = (bp: number): number => Math.round(scale.y(bp));
+  const ticks = niceTicks(range, 4);
+  const chars = Math.max(...[range.lo, range.hi, ...ticks].map((v) => formatPercent(v).length));
+  const plotRight = Math.floor(MINI_LABEL_X - Math.ceil(chars * 0.6 * MINI_FONT) - 6);
+  // the 3 slots are spread over the plot
+  const third = (plotRight - MINI_PLOT_LEFT) / 3;
+  const slots = [0, 1, 2].map((i) => Math.round(MINI_PLOT_LEFT + third * (i + 0.5)));
   const draw = (id: MiniSeriesId, path: Path) => ({
     id,
     candles: path.map((c, i): MiniCandle => {
@@ -259,7 +262,7 @@ export function miniGeometry(m: MiniModel): MiniGeometry {
       const hi = Math.max(c.high, open, c.close);
       const lo = Math.min(c.low, open, c.close);
       return {
-        x: (MINI_SLOTS[i] as number) + MINI_OFFSET[id],
+        x: (slots[i] as number) + MINI_OFFSET[id],
         bodyTop,
         bodyBottom: Math.max(bodyTop + 2, Math.max(yo, yc)),
         wickTop: y(hi),
@@ -273,8 +276,10 @@ export function miniGeometry(m: MiniModel): MiniGeometry {
     top: MINI_TOP,
     bottom: MINI_BOTTOM,
     zeroY: y(0),
+    plotRight,
     range,
-    slots: MINI_SLOTS,
+    ticks: ticks.map((value) => ({ value, y: y(value) })),
+    slots,
     series: [draw("real", m.real), ...(m.agent ? [draw("agent", m.agent)] : []), ...(m.human ? [draw("human", m.human)] : [])],
   };
 }

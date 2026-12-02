@@ -2,8 +2,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CARD_GRID_LINE, CARD_TOKENS } from "./api/card/theme";
-import { DX, HANDLE_R, LEFT_X, P0_LABEL, SLOT_X } from "../components/DrawChart";
-import { handleLabel } from "../lib/chartLabels";
+import { MIN_CHART_PX, MIN_TARGET_PX } from "../components/DrawChart";
+import { AXIS_FONT, VIEW_W, chartFrame } from "../lib/historyChart";
 
 // Reads the real stylesheet: if a token or a button color is changed to something too faint, this fails.
 // The site is a dark chalkboard: "paper" is the board, "ink" the chalk (light), "card" a slab a little lighter than the
@@ -133,7 +133,9 @@ function blend(fg: string, bg: string, alpha: number): string {
 }
 
 /** Strokes that are decoration only (the information is in the labels and the zero line): see the stroke test. */
-const DECORATIVE_STROKES = new Set([".trend .trend-grid"]);
+const DECORATIVE_STROKES = new Set([".trend .trend-grid", ".chart .grid"]);
+/** An outline that only separates: the dark edge of a chalk-filled handle mark (the fill carries the 3:1, checked in the crosshair test) and the plot-colored halo behind chart text drawn over candles. */
+const OUTLINE_ONLY = new Set([".chart .mark", ".chart .axis.halo"]);
 
 /** Color of a 1px grid line: chalk (ink) at --grid-pct over the board (the lightest spot behind text, so the worst for light text). */
 function gridLine(): string {
@@ -414,6 +416,21 @@ describe("palette contrast (WCAG 2.x)", () => {
     check(".notice frame on paper", token("--ochre"), paper, 3);
     check(".notice frame on card", token("--ochre"), card, 3);
     expect(resolve(notice.get("background")), "the notice is its own surface, not the board").not.toBe(paper);
+  });
+
+  it("the one-line notice bar under the nav keeps the notice contrast, and its link and the footer notice stay readable", () => {
+    const bar = effective(".notice-bar");
+    check(".notice-bar text", resolve(bar.get("color")) as string, resolve(bar.get("background")) as string, 7);
+    check(".notice-bar link", resolve(effective(".notice-bar a").get("color")) as string, resolve(bar.get("background")) as string, 7);
+    expect(bar.get("border")).toBe("2px solid var(--ochre)");
+    expect(bar.get("font-family")).toBe("var(--f-body)");
+    const rem = Number(/^(\d+(?:\.\d+)?)rem$/.exec(bar.get("font-size") ?? "")?.[1]);
+    expect(rem, "notice bar font-size").toBeGreaterThanOrEqual(0.9);
+    check(".notice-bar frame on paper", token("--ochre"), paper, 3);
+    // the footer holds the full .notice, which is checked above; it sits on the board
+    expect(effective(".site-footer").get("background")).toBeUndefined();
+    check(".notice text in the footer", resolve(effective(".notice").get("color")) as string, resolve(effective(".notice").get("background")) as string, 7);
+    check("footer link (blue) on the board", token("--blue"), paper, 4.5);
   });
 
   it("text on every button variant", () => {
@@ -714,7 +731,7 @@ describe("palette contrast (WCAG 2.x)", () => {
   });
 
   it("every stroke token used by a chart mark is distinguishable (3:1) on the card", () => {
-    // Strokes in the stylesheet that name a token: lines, outlines, hatch strokes and leader lines.
+    // Strokes in the stylesheet that name a token: lines, wicks, outlines, the grid, the crosshair and leader lines.
     const seen = new Set<string>();
     for (const r of rules) {
       const stroke = r.decls.get("stroke");
@@ -726,6 +743,11 @@ describe("palette contrast (WCAG 2.x)", () => {
       const alpha = r.decls.has("stroke-opacity") ? Number(r.decls.get("stroke-opacity")) : 1;
       expect(alpha > 0 && alpha <= 1, `${name} stroke-opacity ${alpha}`).toBe(true);
       const shown = blend(hex as string, card, alpha);
+      if (OUTLINE_ONLY.has(name)) {
+        check(`${name} outline against its chalk fill`, hex as string, token("--ink"), 7);
+        seen.add(name);
+        continue;
+      }
       if (DECORATIVE_STROKES.has(name)) {
         // Decorative gridlines carry no information (the axis labels and the zero line do), so the 3:1 rule does not
         // apply, but they must stay visible at all.
@@ -735,42 +757,82 @@ describe("palette contrast (WCAG 2.x)", () => {
       }
       seen.add(name);
     }
-    for (const sel of [".hatch-up line", ".hatch-down line", ".chart .leader", ".chart .mark", ".chart .baseline"]) {
+    for (const sel of [".chart .wick.up", ".chart .wick.down", ".chart .body.up", ".chart .body.down", ".chart .cross-line", ".chart .leader", ".chart .mark", ".chart .baseline", ".chart .grid"]) {
       expect(seen.has(sel), `${sel} has a checked stroke`).toBe(true);
     }
     // Series lines take their color from tokens in PathChart: human blue and agent ochre ink.
     check("--c-human line", resolve("var(--c-human)") as string, card, 3);
     check("--c-agent-ink line", resolve("var(--c-agent-ink)") as string, card, 3);
-    // The hatch strokes lie on card-colored paper.
-    expect(resolve(effective(".hatch-paper").get("fill"))).toBe(card);
+    // The plot of every chart is the darker board color; the marks above are checked against the card and the board alike.
+    expect(resolve(effective(".chart").get("background"))).toBe(paper);
   });
 
-  it("candle hatching uses opposite directions for up and down (not color alone)", () => {
-    const src = readFileSync(join(__dirname, "..", "components", "ChartHatch.tsx"), "utf8");
-    expect(src).toMatch(/hatch-up[^>]*rotate\(45\)/);
-    expect(src).toMatch(/hatch-down[^>]*rotate\(-45\)/);
+  it("trading-chart candles: solid green up and solid red down on the plot, in marks that hold 3:1 on it", () => {
+    const plot = resolve(effective(".chart").get("background")) as string;
+    expect(plot, "the plot is the board color").toBe(paper);
+    for (const [cls, name] of [
+      ["up", "--green"],
+      ["down", "--red"],
+    ] as const) {
+      const body = effective(`.chart .body.${cls}`);
+      expect(resolve(body.get("fill")), `${cls} body fill`).toBe(token(name));
+      expect(resolve(body.get("stroke")), `${cls} body stroke`).toBe(token(name));
+      expect(resolve(effective(`.chart .wick.${cls}`).get("stroke")), `${cls} wick`).toBe(token(name));
+      check(`${cls} candle on the plot`, token(name), plot, 3);
+    }
+    // your drawing keeps a chalk outline, a forming real candle is unfilled with a dashed outline
+    expect(resolve(effective(".chart .body.mine").get("stroke"))).toBe(token("--ink"));
+    expect(effective(".chart .body.forming").get("stroke-dasharray")).toBeDefined();
+    // consensus series stay outlined, on the plot color (blue = Human, yellow = Agent are set per series from tokens)
+    expect(resolve(effective(".chart .series-body").get("fill"))).toBe(paper);
+    check("human blue on the plot", token("--blue"), plot, 3);
+    check("agent yellow on the plot", token("--ochre-ink"), plot, 3);
+    // the up/down legend swatches use the same two colors
+    expect(resolve(effective(".swatch-up").get("background"))).toBe(token("--green"));
+    expect(resolve(effective(".swatch-down").get("background"))).toBe(token("--red"));
   });
 
-  it("the chart axis labels stay clear of candle 1's high handle at the default flat path", () => {
-    // Geometry comes from DrawChart itself: the P0 label starts at LEFT_X, candle 1's high handle's left edge is
-    // SLOT_X[0] + DX.high - HANDLE_R. Widths are estimated per character: 0.6em for the body face, 0.45em for the narrow hand face.
-    const px = /^(\d+(?:\.\d+)?)px$/.exec(effective(".chart .axis").get("font-size") ?? "");
-    expect(px, ".chart .axis font-size in px").not.toBeNull();
-    const size = Number(px?.[1]);
-    const end = LEFT_X + P0_LABEL.length * 0.6 * size;
-    const handleLeft = (SLOT_X[0] as number) + DX.high - HANDLE_R;
-    expect(end, "P0 label right edge in SVG units").toBeLessThanOrEqual(handleLeft - 12);
-    // It must also stay left of the hand-written "high" label of candle 1 (its text runs left from its anchor).
-    const high = handleLabel("high", (SLOT_X[0] as number) + DX.high, 160, HANDLE_R, 320);
-    const noteSize = Number(/^(\d+(?:\.\d+)?)px$/.exec(effective(".chart .chart-note").get("font-size") ?? "")?.[1]);
-    expect(noteSize).toBeGreaterThan(0);
-    expect(high.tx - "high".length * 0.45 * noteSize, "high note left edge").toBeGreaterThan(end);
+  it("the crosshair label reads: dark text on the chalk label, a faint grid, and axis text on the plot", () => {
+    const plot = resolve(effective(".chart").get("background")) as string;
+    expect(resolve(effective(".chart .cross-label-bg").get("fill"))).toBe(token("--ink"));
+    expect(resolve(effective(".chart .cross-label").get("fill"))).toBe(token("--on-ink"));
+    check("crosshair label", token("--on-ink"), token("--ink"), 7);
+    check("axis text on the plot", resolve(effective(".chart .axis").get("fill")) as string, plot, 4.5);
+    check("P0 label on the plot", resolve(effective(".chart .axis.p0").get("fill")) as string, plot, 7);
+    // the grid is decoration: faint, but still visible against the plot
+    const alpha = Number(effective(".chart .grid").get("stroke-opacity"));
+    expect(alpha).toBeGreaterThan(0);
+    expect(alpha).toBeLessThanOrEqual(0.5);
+    check("grid line on the plot", blend(token("--muted"), plot, alpha), plot, 1.3);
+    // marks on the dark bodies: the handle mark outline is the dark ink color so it shows on green, red and the plot
+    check("handle mark fill on the plot", resolve(effective(".chart .mark.h-close").get("fill")) as string, plot, 7);
+  });
+
+  it("the price gutter fits the longest label at the stylesheet font, even 10 characters, and the plot keeps room", () => {
+    const size = Number(/^(\d+(?:\.\d+)?)px$/.exec(effective(".chart .axis").get("font-size") ?? "")?.[1]);
+    expect(size, "the .axis font in the stylesheet equals AXIS_FONT").toBe(AXIS_FONT);
+    expect(Number(/^(\d+)px$/.exec(effective(".chart .cross-label").get("font-size") ?? "")?.[1])).toBe(AXIS_FONT);
+    for (const chars of [6, 8, 10]) {
+      const f = chartFrame({ maxChars: chars, withHistory: true, hit: 41 });
+      // a label of that many characters (0.6 em each) starts right of the plot and stays inside the svg
+      expect(f.priceLabelX - chars * 0.6 * size, `${chars} chars`).toBeGreaterThanOrEqual(f.plotRight);
+      expect(f.priceLabelX).toBeLessThan(VIEW_W);
+      // and the crosshair label box (same text, same right edge) does too
+      expect(f.plotRight).toBeGreaterThan(f.slots[2] + 1.5 * f.hit);
+    }
+  });
+
+  it("handles are at least 24px on a 360px phone: the hit columns are 24 px wide at the 308 px the svg has there (520 units)", () => {
+    const hit = Math.ceil((MIN_TARGET_PX * VIEW_W) / MIN_CHART_PX);
+    const f = chartFrame({ maxChars: 8, withHistory: true, hit, minPitch: 90 });
+    expect((f.hit / VIEW_W) * MIN_CHART_PX, "handle column width in px at 360 px").toBeGreaterThanOrEqual(MIN_TARGET_PX);
+    expect(MIN_TARGET_PX).toBe(24);
   });
 
   it("chart text is at least 10px on a 360px phone", () => {
     // The chart svg is 520 units wide and about 308px wide on a 360px phone (page and card padding, borders).
     const scale = 308 / 520;
-    for (const sel of [".chart .axis", ".chart .chart-note", ".trend .trend-axis"]) {
+    for (const sel of [".chart .axis", ".chart .cross-label", ".trend .trend-axis"]) {
       const px = Number(/^(\d+(?:\.\d+)?)px$/.exec(effective(sel).get("font-size") ?? "")?.[1]);
       // the trend chart is 560 wide
       const s = sel.startsWith(".trend") ? 308 / 560 : scale;
@@ -778,11 +840,11 @@ describe("palette contrast (WCAG 2.x)", () => {
     }
   });
 
-  it("the hand face is used only by .note-hand and the in-chart note, anywhere in the stylesheet", () => {
+  it("the hand face is used only by .note-hand, anywhere in the stylesheet (charts have no hand-written notes any more)", () => {
     // Whole-stylesheet guard: any rule at all (inside @media too) that uses --f-hand must have exactly one allowed selector.
     expect(handFontOffenders(css)).toEqual([]);
     const users = parseTree(css).filter((n) => n.kind === "rule" && [...n.decls.values()].some((v) => v.includes("--f-hand")));
-    expect(users.map((n) => n.prelude).sort()).toEqual([".chart .chart-note", ".note-hand"]);
+    expect(users.map((n) => n.prelude).sort()).toEqual([".note-hand"]);
     // The guard itself.
     for (const sheet of [
       ".hint { font-family: var(--f-hand) }",
@@ -803,9 +865,8 @@ describe("palette contrast (WCAG 2.x)", () => {
     expect(handFontOffenders(".note-hand { font-family: var(--f-hand) } .chart-note { font-family: var(--f-hand) } :root { --f-hand: var(--font-hand), cursive }")).toEqual([]);
   });
 
-  it("the hand face in charts is limited to the short handle notes", () => {
-    expect(effective(".chart .chart-note").get("font-family")).toBe("var(--f-hand)");
-    for (const sel of [".chart .axis", ".trend .trend-axis"]) expect(effective(sel).get("font-family")).toBe("var(--f-body)");
+  it("charts use the body face only: no component draws a hand-written chart note", () => {
+    for (const sel of [".chart .axis", ".trend .trend-axis", ".chart .cross-label"]) expect(effective(sel).get("font-family")).toBe("var(--f-body)");
     const users: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
@@ -815,7 +876,7 @@ describe("palette contrast (WCAG 2.x)", () => {
       }
     };
     walk(join(__dirname, ".."));
-    expect(users).toEqual(["DrawChart.tsx"]);
+    expect(users).toEqual([]);
   });
 
   it("no TS or TSX source writes a color literal: colors come from the stylesheet tokens", () => {

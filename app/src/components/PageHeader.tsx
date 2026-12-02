@@ -1,8 +1,9 @@
 import { NavBar } from "./NavBar";
+import { CompactNotice } from "./Notices";
 import { Star, Underline } from "./doodle";
 import { WalletButton } from "./WalletButton";
 
-/** Title mark (hand-drawn underline and a small star), the wallet control and the site navigation, shared by every screen. */
+/** Title mark (hand-drawn underline and a small star), the wallet control, the site navigation and the one-line notice, shared by every screen. */
 export function PageHeader() {
   return (
     <header className="top">
@@ -13,6 +14,7 @@ export function PageHeader() {
       </h1>
       <WalletButton />
       <NavBar />
+      <CompactNotice />
     </header>
   );
 }

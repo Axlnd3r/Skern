@@ -40,7 +40,7 @@ vi.mock("wagmi", async (importOriginal) => ({
 }));
 vi.mock("@/components/WalletButton", () => ({ WalletButton: () => null }));
 vi.mock("@/components/ClaimPanel", () => ({ ArenaClaim: () => null, MarketClaim: () => null }));
-vi.mock("@/components/RevealPlayer", () => ({ RevealPlayer: () => <div data-testid="reveal-player" /> }));
+vi.mock("@/components/RevealPlayer", () => ({ RevealPlayer: (p: { asideTop?: unknown }) => <div data-testid="reveal-player">{p.asideTop as never}</div> }));
 vi.mock("@/lib/useReveal", () => ({
   useRevealReads: () => READS,
   useConsensusPaths: () => ({ human: OWN, agent: REAL }),

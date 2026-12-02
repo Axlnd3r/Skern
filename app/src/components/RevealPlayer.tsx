@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Path } from "../../../shared/score";
 import {
   STEP_COUNT,
   STEP_MS,
   clampStep,
-  fitBound,
   nextStep,
   outcomeLine,
   revealFrame,
@@ -33,6 +32,8 @@ export type RevealPlayerProps = {
   initialStep?: number;
   /** Advance one candle every STEP_MS (default true). */
   autoPlay?: boolean;
+  /** The round facts (countdown, phase tracker): the top of the side column. */
+  asideTop?: ReactNode;
 };
 
 function shortHash(h: string): string {
@@ -66,128 +67,137 @@ export function RevealPlayer(props: RevealPlayerProps) {
 
   const frame = useMemo(() => revealFrame({ real, human, agent, T }, step), [real, human, agent, T, step]);
 
-  // The axis is fitted to the consensus paths and the candles revealed so far, never to hidden candles.
-  const bound = fitBound([...(human ? [human] : []), ...(agent ? [agent] : []), frame.real], T);
+  // The chart fits its scale to the consensus paths and the candles revealed so far, never to hidden candles.
   const series: ChartSeries[] = [
-    ...(human ? [{ id: "human", label: "Human consensus", color: SERIES_COLOR.human, filled: false, offset: -30, candles: human }] : []),
+    ...(human ? [{ id: "human", label: "Human consensus", color: SERIES_COLOR.human, filled: false, offset: -38, candles: human }] : []),
     { id: "real", label: "Real candles", color: SERIES_COLOR.real, filled: true, offset: 0, candles: frame.real },
-    ...(agent ? [{ id: "agent", label: "Agent consensus", color: SERIES_COLOR.agent, filled: false, offset: 30, candles: agent }] : []),
+    ...(agent ? [{ id: "agent", label: "Agent consensus", color: SERIES_COLOR.agent, filled: false, offset: 38, candles: agent }] : []),
   ];
 
   const agrees = frame.done && onchain ? scoresAgree(frame, onchain) : null;
 
   return (
-    <div className="reveal">
-      <p className="muted" aria-live="polite">
-        Candle {frame.step} of {STEP_COUNT} revealed
-      </p>
-      {!frame.done ? (
-        <p className="hint" data-testid="reveal-help">
-          {playing ? "The real candles appear one by one. Press Pause to stop, or Next candle to go faster." : "Press Next candle to reveal the next real candle, or Play to watch them appear."}
-        </p>
-      ) : null}
-      <PathChart bound={bound} series={series} title="Consensus paths against the real candles, as percent moves from P0" />
+    <div className="reveal split">
+      <section className="card split-main" aria-label="Consensus paths against the real candles">
+        <PathChart minHalf={T} series={series} title="Consensus paths against the real candles, as percent moves from P0" />
+      </section>
 
-      <table className="values" aria-label="Scores">
-        <thead>
-          <tr>
-            <th>{frame.done ? "Final score" : "Score so far"}</th>
-            <th>0..100</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Human consensus</td>
-            <td>
-              {human === null ? (
-                <span className="muted">No human consensus</span>
-              ) : frame.humanScore === null ? (
-                <span className="muted">-</span>
-              ) : (
-                <strong data-score-human={frame.humanScore}>{frame.humanScore}</strong>
-              )}
-            </td>
-          </tr>
-          <tr>
-            <td>Agent consensus</td>
-            <td>
-              {agent === null ? (
-                <span className="muted">No agent consensus</span>
-              ) : frame.agentScore === null ? (
-                <span className="muted">-</span>
-              ) : (
-                <strong data-score-agent={frame.agentScore}>{frame.agentScore}</strong>
-              )}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      {!frame.done ? (
-        <p className="hint" data-partial-note>
-          Score so far is an estimate: it assumes the candles not yet revealed follow this path&apos;s own values.
-          The next candle still opens at the real close, so it can differ, and the score can still move. Only the
-          final score counts.
+      <div className="card split-side">
+        {props.asideTop}
+        <p className="muted" aria-live="polite">
+          Candle {frame.step} of {STEP_COUNT} revealed
         </p>
-      ) : (
-        <>
-          {agrees !== false ? <p>{outcomeLine(human ? frame.humanScore : null, agent ? frame.agentScore : null)}</p> : null}
-          {agrees === true ? <p className="ok">Matches the on-chain consensus scores.</p> : null}
-          {agrees === false ? (
-            <p className="error" role="alert">
-              This replay does not match the on-chain consensus scores. Do not rely on it.
+        {!frame.done ? (
+          <p className="hint" data-testid="reveal-help">
+            {playing ? "The real candles appear one by one. Press Pause to stop, or Next candle to go faster." : "Press Next candle to reveal the next real candle, or Play to watch them appear."}
+          </p>
+        ) : null}
+
+        <table className="values" aria-label="Scores">
+          <thead>
+            <tr>
+              <th>{frame.done ? "Final score" : "Score so far"}</th>
+              <th>0..100</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Human consensus</td>
+              <td>
+                {human === null ? (
+                  <span className="muted">No human consensus</span>
+                ) : frame.humanScore === null ? (
+                  <span className="muted">-</span>
+                ) : (
+                  <strong data-score-human={frame.humanScore}>{frame.humanScore}</strong>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td>Agent consensus</td>
+              <td>
+                {agent === null ? (
+                  <span className="muted">No agent consensus</span>
+                ) : frame.agentScore === null ? (
+                  <span className="muted">-</span>
+                ) : (
+                  <strong data-score-agent={frame.agentScore}>{frame.agentScore}</strong>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        {frame.done ? (
+          <>
+            {agrees !== false ? <p>{outcomeLine(human ? frame.humanScore : null, agent ? frame.agentScore : null)}</p> : null}
+            {agrees === true ? <p className="ok">Matches the on-chain consensus scores.</p> : null}
+            {agrees === false ? (
+              <p className="error" role="alert">
+                This replay does not match the on-chain consensus scores. Do not rely on it.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              // Reduced motion: no timed reveal, all three candles at once.
+              setStep(reduced ? STEP_COUNT : 0);
+              setPlaying(!reduced);
+            }}
+          >
+            Replay
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={frame.done}
+            onClick={() => {
+              setPlaying(false);
+              setStep((s) => nextStep(s));
+            }}
+          >
+            Next candle
+          </button>
+          <button type="button" className="btn" disabled={frame.done} onClick={() => setPlaying((p) => !p)}>
+            {playing ? "Pause" : "Play"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={frame.done}
+            onClick={() => {
+              setPlaying(false);
+              setStep(STEP_COUNT);
+            }}
+          >
+            Skip to the end
+          </button>
+        </div>
+
+        <details className="how">
+          <summary>How this works</summary>
+          {!frame.done ? (
+            <p className="hint" data-partial-note>
+              Score so far is an estimate: it assumes the candles not yet revealed follow this path&apos;s own values.
+              The next candle still opens at the real close, so it can differ, and the score can still move. Only the
+              final score counts.
             </p>
           ) : null}
-        </>
-      )}
-
-      {baseline !== undefined ? (
-        <p className="muted">A flat path (price stays at P0) scores {baseline}; entries earn points only above it.</p>
-      ) : null}
-      {sourceHash ? (
-        <p className="muted">
-          Real candles were posted on-chain by the project keeper (source hash {shortHash(sourceHash)}), shown as percent
-          moves from P0.
-        </p>
-      ) : null}
-
-      <div className="row">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            // Reduced motion: no timed reveal, all three candles at once.
-            setStep(reduced ? STEP_COUNT : 0);
-            setPlaying(!reduced);
-          }}
-        >
-          Replay
-        </button>
-        <button
-          type="button"
-          className={frame.done ? "btn" : "btn primary"}
-          disabled={frame.done}
-          onClick={() => {
-            setPlaying(false);
-            setStep((s) => nextStep(s));
-          }}
-        >
-          Next candle
-        </button>
-        <button type="button" className="btn" disabled={frame.done} onClick={() => setPlaying((p) => !p)}>
-          {playing ? "Pause" : "Play"}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={frame.done}
-          onClick={() => {
-            setPlaying(false);
-            setStep(STEP_COUNT);
-          }}
-        >
-          Skip to the end
-        </button>
+          {baseline !== undefined ? (
+            <p className="muted">A flat path (price stays at P0) scores {baseline}; entries earn points only above it.</p>
+          ) : null}
+          {sourceHash ? (
+            <p className="muted">
+              Real candles were posted on-chain by the project keeper (source hash {shortHash(sourceHash)}), shown as percent
+              moves from P0.
+            </p>
+          ) : null}
+        </details>
       </div>
     </div>
   );

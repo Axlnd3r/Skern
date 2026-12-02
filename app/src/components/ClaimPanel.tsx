@@ -12,6 +12,8 @@ import { TxStatus } from "./MarketPanel";
 
 export type ArenaClaimViewProps = {
   view: ClaimView;
+  /** The filled (primary) style for the claim button; a screen has one primary button, so the page decides (default true). */
+  primary?: boolean;
   correctChain: boolean;
   tx: TxState;
   onClaim: () => void;
@@ -19,7 +21,7 @@ export type ArenaClaimViewProps = {
 };
 
 /** Claim of the player's own entry: `Arena.claim(id)`. The numbers are the contract's; see `deriveClaim`. */
-export function ArenaClaimView({ view, correctChain, tx, onClaim, onRecheck }: ArenaClaimViewProps) {
+export function ArenaClaimView({ view, correctChain, tx, onClaim, onRecheck, primary = true }: ArenaClaimViewProps) {
   if (view.state === "hidden") return null;
   const busy = isBusy(tx);
   return (
@@ -62,7 +64,7 @@ export function ArenaClaimView({ view, correctChain, tx, onClaim, onRecheck }: A
       ) : null}
       {view.state === "claimable" ? (
         <>
-          <button type="button" className="btn primary" data-claim-submit disabled={busy || !correctChain} onClick={onClaim}>
+          <button type="button" className={primary ? "btn primary" : "btn"} data-claim-submit disabled={busy || !correctChain} onClick={onClaim}>
             {busy ? "Working..." : `Claim ${view.total.toString()} points`}
           </button>
           {!correctChain ? <p className="hint">Switch your wallet to Base Sepolia to claim.</p> : null}
@@ -80,6 +82,7 @@ export function ArenaClaim(props: {
   T: number;
   entryStake: bigint;
   reads: RevealReads | undefined;
+  primary?: boolean;
 }) {
   const live = props.phase === "settled" || props.phase === "void";
   const player = usePlayer(live ? props.roundId : undefined);
@@ -98,6 +101,7 @@ export function ArenaClaim(props: {
   });
   return (
     <ArenaClaimView
+      primary={props.primary ?? true}
       view={view}
       correctChain={player.correctChain}
       tx={claim.tx}
@@ -111,6 +115,8 @@ export function ArenaClaim(props: {
 
 export type MarketClaimViewProps = {
   data: MarketData;
+  /** The filled (primary) style for the claim button (default true); the reveal page keeps one primary button. */
+  primary?: boolean;
   phase: Phase;
   connected: boolean;
   correctChain: boolean;
@@ -154,7 +160,7 @@ export function MarketClaimView(props: MarketClaimViewProps) {
       )}
       {data.claimed ? <p className="ok">Already claimed.</p> : null}
       {staked > 0n ? (
-        <button type="button" className="btn primary" data-market-claim-submit disabled={!guard.ok || busy} onClick={props.onClaim}>
+        <button type="button" className={props.primary === false ? "btn" : "btn primary"} data-market-claim-submit disabled={!guard.ok || busy} onClick={props.onClaim}>
           {busy ? "Working..." : view.state === "resolved" ? "Claim winnings" : "Claim refund"}
         </button>
       ) : null}
@@ -165,13 +171,14 @@ export function MarketClaimView(props: MarketClaimViewProps) {
 }
 
 /** Wires the market reads and the claim transaction into the tested view. */
-export function MarketClaim(props: { roundId: bigint; phase: Phase }) {
+export function MarketClaim(props: { roundId: bigint; phase: Phase; primary?: boolean }) {
   const { address, isConnected } = useAccount();
   const reads = useMarketReads(props.roundId, address);
   const actions = useMarketActions(props.roundId, reads.refetch);
   if (reads.status !== "ready" || reads.data === undefined) return null;
   return (
     <MarketClaimView
+      primary={props.primary ?? true}
       data={reads.data}
       phase={props.phase}
       connected={isConnected && address !== undefined}

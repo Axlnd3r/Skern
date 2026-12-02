@@ -110,6 +110,8 @@ export type ResultSectionViewProps = {
   claimed?: boolean;
   /** GapMarket's validated reads: the market outcome (resolved, tie or cancelled) comes from its status. */
   market?: MarketData;
+  /** Called when the player opens the result (the page then moves its filled button to the claim). */
+  onShow?: () => void;
 };
 
 /**
@@ -123,7 +125,14 @@ export function ResultSectionView(props: ResultSectionViewProps) {
   if (props.phase !== "settled" || reads === undefined) return null;
   if (!shown) {
     return (
-      <button type="button" className="btn primary" onClick={() => setShown(true)}>
+      <button
+        type="button"
+        className="btn primary"
+        onClick={() => {
+          setShown(true);
+          props.onShow?.();
+        }}
+      >
         Show my result
       </button>
     );

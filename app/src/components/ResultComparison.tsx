@@ -38,69 +38,76 @@ export function ResultComparison({ T, reads, own, history = { status: "unavailab
   const insights = buildInsights({ own, real: reads.real, scores: reads.scores });
 
   return (
-    <section className="card comparison" aria-label="Result comparison" data-testid="result-comparison">
-      <h2>Result comparison</h2>
-      <ResultChart
-        T={T}
-        history={history}
-        narrow={narrow}
-        own={ownPath}
-        human={reads.human}
-        agent={reads.agent}
-        real={realFromPath(reads.real)}
-        hidden={hidden}
-        onToggle={toggle}
-      />
-      <p className="hint">Tap a legend entry to hide or show that series. The thin candles on the left are the recent real ones before the round.</p>
-
-      <table className="values scoreboard" aria-label="Scoreboard" data-testid="scoreboard">
-        <thead>
-          <tr>
-            <th>Who</th>
-            <th>Score</th>
-            <th>What it is</th>
-          </tr>
-        </thead>
-        <tbody>
-          {board.rows.map((r) => (
-            <tr key={r.id} data-row={r.id}>
-              <td>{r.label}</td>
-              <td>{r.value === null ? "-" : <strong data-score={r.value}>{r.value}</strong>}</td>
-              <td>{r.note}</td>
+    <section className="comparison split" aria-label="Result comparison" data-testid="result-comparison">
+      <div className="card split-main">
+        <h2>Result comparison</h2>
+        <ResultChart
+          T={T}
+          history={history}
+          narrow={narrow}
+          own={ownPath}
+          human={reads.human}
+          agent={reads.agent}
+          real={realFromPath(reads.real)}
+          hidden={hidden}
+          onToggle={toggle}
+        />
+        <p className="hint">Tap a legend entry to hide or show that series. The candles on the left are the recent real ones before the round.</p>
+        </div>
+  
+      <div className="card split-side">
+        <table className="values scoreboard" aria-label="Scoreboard" data-testid="scoreboard">
+          <thead>
+            <tr>
+              <th>Who</th>
+              <th>Score</th>
+              <th>What it is</th>
             </tr>
+          </thead>
+          <tbody>
+            {board.rows.map((r) => (
+              <tr key={r.id} data-row={r.id}>
+                <td>{r.label}</td>
+                <td>{r.value === null ? "-" : <strong data-score={r.value}>{r.value}</strong>}</td>
+                <td>{r.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted">
+          The Agent consensus may include project-run agents, labeled <span className="tag">{HOUSE_LABEL}</span>; they are not organic users.
+        </p>
+        <p data-testid="market-winner" data-winner={board.winner.kind}>
+          {board.winner.text}
+        </p>
+        <p data-testid="reward" data-reward={board.reward.kind}>
+          {board.reward.text}
+        </p>
+  
+        <h3>What happened</h3>
+        <ul className="insights" data-testid="insights">
+          {insights.closer.map((t) => (
+            <li key={t} data-insight="closer">
+              {t}
+            </li>
           ))}
-        </tbody>
-      </table>
-      <p className="muted">
-        The Agent consensus may include project-run agents, labeled <span className="tag">{HOUSE_LABEL}</span>; they are not organic users.
-      </p>
-      <p data-testid="market-winner" data-winner={board.winner.kind}>
-        {board.winner.text}
-      </p>
-      <p data-testid="reward" data-reward={board.reward.kind}>
-        {board.reward.text}
-      </p>
-
-      <h3>What happened</h3>
-      <ul className="insights" data-testid="insights">
-        {insights.closer.map((t) => (
-          <li key={t} data-insight="closer">
-            {t}
-          </li>
-        ))}
-        {insights.candles.map((c) => (
-          <li key={c.n} data-insight="candle" data-direction={c.direction}>
-            {c.text}
-          </li>
-        ))}
-        {insights.best !== null ? <li data-insight="best">{insights.best}</li> : null}
-        {own.state !== "ready" ? (
-          <li data-insight="no-own">There is no per-candle comparison for you: only a path revealed on chain counts, and none was found for this wallet.</li>
-        ) : null}
-      </ul>
-      <p className="hint" data-testid="score-how">
-        {insights.how}
-      </p>
-    </section>
-  );
-}
+          {insights.candles.map((c) => (
+            <li key={c.n} data-insight="candle" data-direction={c.direction}>
+              {c.text}
+            </li>
+          ))}
+          {insights.best !== null ? <li data-insight="best">{insights.best}</li> : null}
+          {own.state !== "ready" ? (
+            <li data-insight="no-own">There is no per-candle comparison for you: only a path revealed on chain counts, and none was found for this wallet.</li>
+          ) : null}
+        </ul>
+        <details className="how">
+          <summary>How this works</summary>
+          <p className="hint" data-testid="score-how">
+            {insights.how}
+          </p>
+        </details>
+        </div>
+      </section>
+    );
+  }

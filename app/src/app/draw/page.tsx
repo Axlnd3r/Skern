@@ -3,11 +3,8 @@
 import Link from "next/link";
 import { DrawChart } from "@/components/DrawChart";
 import { Countdown } from "@/components/Countdown";
-import { Arrow, Pencil } from "@/components/doodle";
-import { Annotation } from "@/components/doodle/Annotation";
 import { PhaseSticker } from "@/components/doodle/PhaseSticker";
 import { EntryPanel } from "@/components/EntryPanel";
-import { HouseAgents, UsNotice } from "@/components/Notices";
 import { PageHeader } from "@/components/PageHeader";
 import { PhaseTracker } from "@/components/PhaseTracker";
 import { PlayerPanel } from "@/components/PlayerPanel";
@@ -63,66 +60,65 @@ export default function Draw() {
             ? "Could not read the round from Base Sepolia."
             : "Round data is not available.";
 
+  const roundInfo =
+    live && params && phase ? (
+      <>
+        {liveId !== undefined ? <PhaseSticker phase={phase} roundId={liveId} /> : null}
+        <p className="stock">
+          <span className="ticker">{tickerLabel(params.ticker)}</span> <span className="muted">round #{liveId?.toString()}</span>
+        </p>
+        <Countdown text={phase === "settled" || phase === "void" ? "Final" : formatCountdown(round.countdownSec ?? 0)} />
+        <PhaseTracker phase={phase} closing={round.closing} />
+        <p className="muted">Entry stake: {params.entryStake.toString()} points.</p>
+        <details className="how">
+          <summary>How this works</summary>
+          <p className="hint">
+            The entry stake is taken when you commit and returned (with any reward) when you claim a revealed entry. One
+            transaction, no approval step.
+          </p>
+        </details>
+      </>
+    ) : (
+      <p className="sim-label" role="note">
+        <span className="tag">simulated</span> Practice round, not a real round. {practiceWhy} Commit is disabled.
+      </p>
+    );
+
   return (
     <main className="page">
       <PageHeader />
 
-      <UsNotice />
-
-      <section className="card">
-        <h2>
-          Draw your path{" "}
-          <Link href="/" className="back">
-            Back to Today&apos;s Round
-          </Link>
-        </h2>
-        {live && params && phase ? (
-          <>
-            {liveId !== undefined ? <PhaseSticker phase={phase} roundId={liveId} /> : null}
-            <p className="stock">
-              <span className="ticker">{tickerLabel(params.ticker)}</span>{" "}
-              <span className="muted">round #{liveId?.toString()}</span>
-            </p>
-            <Countdown text={phase === "settled" || phase === "void" ? "Final" : formatCountdown(round.countdownSec ?? 0)} />
-            <PhaseTracker phase={phase} closing={round.closing} />
-            <p className="muted">
-              Entry stake: {params.entryStake.toString()} points, taken when you commit and returned (with any reward) when you
-              claim a revealed entry. One transaction, no approval step.
-            </p>
-          </>
-        ) : (
-          <p className="sim-label" role="note">
-            <span className="tag">simulated</span> Practice round, not a real round. {practiceWhy} Commit is disabled.
-          </p>
-        )}
-        <Annotation text="your draw" lead={<Pencil className="note-lead" size={58} rotate={-18} />}>
-          <Arrow variant="leader" size={64} rotate={8} />
-        </Annotation>
-        {/* One DrawChart in a fixed position: a drawing in progress survives the round becoming readable. */}
-        <DrawChart
-          T={live && params ? params.T : PRACTICE_ROUND.T}
-          phase={live && phase ? phase : PRACTICE_ROUND.phase}
-          closing={live ? round.closing : PRACTICE_ROUND.closing}
-          simulated={!live}
-          connected={player.connected}
-          {...(blocked !== undefined ? { blocked } : {})}
-          busy={isBusy(actions.tx)}
-          history={history}
-          narrow={narrow}
-          {...(live && params ? { ticker: tickerLabel(params.ticker) } : {})}
-          {...(live && round.countdownSec !== undefined ? { countdownSec: round.countdownSec } : {})}
-          onCommit={(path) => void actions.commit(path)}
-        />
-        {live && liveId !== undefined && phase ? (
-          <EntryPanel roundId={liveId} phase={phase} closing={round.closing} player={player} actions={actions} />
-        ) : null}
-      </section>
+      <h2 className="page-title">
+        Draw your path{" "}
+        <Link href="/" className="back">
+          Back to Today&apos;s Round
+        </Link>
+      </h2>
+      {/* One DrawChart in a fixed position: a drawing in progress survives the round becoming readable. */}
+      <DrawChart
+        T={live && params ? params.T : PRACTICE_ROUND.T}
+        phase={live && phase ? phase : PRACTICE_ROUND.phase}
+        closing={live ? round.closing : PRACTICE_ROUND.closing}
+        simulated={!live}
+        connected={player.connected}
+        {...(blocked !== undefined ? { blocked } : {})}
+        busy={isBusy(actions.tx)}
+        history={history}
+        narrow={narrow}
+        {...(live && params ? { ticker: tickerLabel(params.ticker) } : {})}
+        {...(live && round.countdownSec !== undefined ? { countdownSec: round.countdownSec } : {})}
+        asideTop={roundInfo}
+        asideBottom={
+          live && liveId !== undefined && phase ? (
+            <EntryPanel roundId={liveId} phase={phase} closing={round.closing} player={player} actions={actions} />
+          ) : null
+        }
+        onCommit={(path) => void actions.commit(path)}
+      />
 
       <section className="card player-card">
         <PlayerPanel player={player} />
       </section>
-
-      <HouseAgents />
     </main>
   );
 }

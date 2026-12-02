@@ -47,7 +47,7 @@ export function JoinPanelView({ join, correctChain, tx, onJoin, onRecheck }: Joi
             This wallet is on the human allowlist.{" "}
             {join.grant !== null ? `Joining gives you ${join.grant.toString()} testnet points (no cash value).` : "Joining gives you starter testnet points."}
           </p>
-          <button type="button" className="btn primary" data-join disabled={busy || !correctChain} onClick={onJoin}>
+          <button type="button" className="btn" data-join disabled={busy || !correctChain} onClick={onJoin}>
             {busy ? "Working..." : "Join as human"}
           </button>
           {!correctChain ? <p className="hint">Switch your wallet to Base Sepolia to join.</p> : null}

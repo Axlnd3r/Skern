@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { HouseAgents, UsNotice } from "@/components/Notices";
+import { HouseAgents } from "@/components/Notices";
 import { Countdown } from "@/components/Countdown";
 import { Cloud, ScribbleCircle } from "@/components/doodle";
 import { PhaseSticker } from "@/components/doodle/PhaseSticker";
@@ -23,52 +23,53 @@ export default function TodaysRound() {
     <main className="page">
       <PageHeader />
 
-      <UsNotice />
+      <div className="home-grid">
+        <section className="card" aria-live="polite">
+          <h2>Today&apos;s Round</h2>
+          {latest.unconfigured || latest.loading || latest.id === undefined ? (
+            <div className="sticker-wrap sticker-wrap-idle" aria-hidden="true">
+              <Cloud size={64} rotate={-4} />
+            </div>
+          ) : null}
+          {latest.unconfigured ? (
+            <p className="muted">
+              The Arena contract address is not configured. Set NEXT_PUBLIC_ARENA_ADDRESS (see .env.example).
+            </p>
+          ) : latest.loading ? (
+            <p className="muted">Loading the latest round...</p>
+          ) : latest.id === undefined ? (
+            <p className="muted">No round has been opened yet.</p>
+          ) : round.status === "error" ? (
+            <p className="error">Could not read round #{latest.id.toString()} from Base Sepolia.</p>
+          ) : round.status !== "ready" || !round.params || !round.phase ? (
+            <p className="muted">Reading round #{latest.id.toString()}...</p>
+          ) : (
+            <RoundBody
+              id={latest.id}
+              ticker={tickerLabel(round.params.ticker)}
+              phase={round.phase}
+              countdownSec={round.countdownSec ?? 0}
+              closing={round.closing}
+            />
+          )}
+        </section>
 
-      <section className="card" aria-live="polite">
-        <h2>Today&apos;s Round</h2>
-        {latest.unconfigured || latest.loading || latest.id === undefined ? (
-          <div className="sticker-wrap sticker-wrap-idle" aria-hidden="true">
-            <Cloud size={64} rotate={-4} />
-          </div>
+        <section className="card player-card">
+          <PlayerPanel player={player} />
+        </section>
+      </div>
+
+      <div className="actions">
+        {/* The way to /draw never disappears: "Draw now" is in the card during the commit phase, otherwise it is practice. */}
+        {phase !== "commit" ? (
+          <Link href="/draw" className="btn link-btn">
+            {drawLinkLabel(phase)}
+          </Link>
         ) : null}
-        {latest.unconfigured ? (
-          <p className="muted">
-            The Arena contract address is not configured. Set NEXT_PUBLIC_ARENA_ADDRESS (see .env.example).
-          </p>
-        ) : latest.loading ? (
-          <p className="muted">Loading the latest round...</p>
-        ) : latest.id === undefined ? (
-          <p className="muted">No round has been opened yet.</p>
-        ) : round.status === "error" ? (
-          <p className="error">Could not read round #{latest.id.toString()} from Base Sepolia.</p>
-        ) : round.status !== "ready" || !round.params || !round.phase ? (
-          <p className="muted">Reading round #{latest.id.toString()}...</p>
-        ) : (
-          <RoundBody
-            id={latest.id}
-            ticker={tickerLabel(round.params.ticker)}
-            phase={round.phase}
-            countdownSec={round.countdownSec ?? 0}
-            closing={round.closing}
-          />
-        )}
-      </section>
-
-      {/* The way to /draw never disappears: "Draw now" is in the card during the commit phase, otherwise it is practice. */}
-      {phase !== "commit" ? (
-        <Link href="/draw" className="btn link-btn">
-          {drawLinkLabel(phase)}
+        <Link href="/dashboard" className="btn link-btn">
+          Gap Dashboard and replay
         </Link>
-      ) : null}
-
-      <section className="card player-card">
-        <PlayerPanel player={player} />
-      </section>
-
-      <Link href="/dashboard" className="btn link-btn">
-        Gap Dashboard and replay
-      </Link>
+      </div>
 
       <HouseAgents />
     </main>

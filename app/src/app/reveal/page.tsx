@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useAccount } from "wagmi";
 import { ArenaClaim, MarketClaim } from "@/components/ClaimPanel";
-import { HouseAgents, UsNotice } from "@/components/Notices";
 import { Countdown } from "@/components/Countdown";
 import { PhaseSticker } from "@/components/doodle/PhaseSticker";
 import { PageHeader } from "@/components/PageHeader";
@@ -46,15 +45,13 @@ function RevealPage() {
     <main className="page">
       <PageHeader />
 
-      <UsNotice />
-
-      <section className="card" aria-live="polite">
-        <h2>
-          Reveal{" "}
-          <Link href="/" className="back">
-            Back to Today&apos;s Round
-          </Link>
-        </h2>
+      <h2 className="page-title">
+        Reveal{" "}
+        <Link href="/" className="back">
+          Back to Today&apos;s Round
+        </Link>
+      </h2>
+      <div className="stack" aria-live="polite">
         {choice.invalid ? (
           <p className="hint" role="note" data-testid="round-param-note">
             That round number is not an opened round, so the latest round is shown.
@@ -67,15 +64,15 @@ function RevealPage() {
           </p>
         ) : null}
         {latest.unconfigured ? (
-          <p className="muted">The Arena contract address is not configured. Set NEXT_PUBLIC_ARENA_ADDRESS (see .env.example).</p>
+          <p className="card muted">The Arena contract address is not configured. Set NEXT_PUBLIC_ARENA_ADDRESS (see .env.example).</p>
         ) : latest.loading ? (
-          <p className="muted">Loading the latest round...</p>
+          <p className="card muted">Loading the latest round...</p>
         ) : shownId === undefined ? (
-          <p className="muted">No round has been opened yet, so there is nothing to reveal.</p>
+          <p className="card muted">No round has been opened yet, so there is nothing to reveal.</p>
         ) : round.status === "error" ? (
-          <p className="error">Could not read round #{shownId.toString()} from Base Sepolia.</p>
+          <p className="card error">Could not read round #{shownId.toString()} from Base Sepolia.</p>
         ) : round.status !== "ready" || !round.params || !round.phase ? (
-          <p className="muted">Reading round #{shownId.toString()}...</p>
+          <p className="card muted">Reading round #{shownId.toString()}...</p>
         ) : (
           <RevealBody
             id={shownId}
@@ -89,9 +86,7 @@ function RevealPage() {
             reads={reads}
           />
         )}
-      </section>
-
-      <HouseAgents />
+      </div>
     </main>
   );
 }
@@ -109,7 +104,10 @@ function RevealBody(props: {
 }) {
   const view = deriveReveal({ phase: props.phase, reads: props.reads });
   const terminal = props.phase === "settled" || props.phase === "void";
-  return (
+  // The result opens behind "Show my result": until then that is the one filled button, and the claim is plain.
+  const [resultShown, setResultShown] = useState(false);
+  const claimPrimary = props.phase === "void" || resultShown;
+  const facts = (
     <>
       <PhaseSticker phase={props.phase} roundId={props.id} />
       <p className="stock">
@@ -117,6 +115,10 @@ function RevealBody(props: {
       </p>
       <Countdown text={terminal ? (props.phase === "void" ? "Void" : "Final") : formatCountdown(props.countdownSec)} />
       <PhaseTracker phase={props.phase} closing={props.closing} />
+    </>
+  );
+  return (
+    <>
       {view.state === "ready" && view.reads ? (
         <RevealPlayer
           // A new round or new reads restart the replay from candle 0.
@@ -128,12 +130,22 @@ function RevealBody(props: {
           {...(view.reads.scores ? { onchain: view.reads.scores } : {})}
           {...(view.reads.baseline !== undefined ? { baseline: view.reads.baseline } : {})}
           sourceHash={view.reads.sourceHash}
+          asideTop={facts}
         />
       ) : (
-        <p className={view.state === "error" ? "error" : "muted"}>{view.message}</p>
+        <div className="split">
+          <div className="card split-main">
+            <p className={view.state === "error" ? "error" : "muted"}>{view.message}</p>
+          </div>
+          <div className="card split-side">{facts}</div>
+        </div>
       )}
       {/* Play phase: the live chart. Settled: only the replay label here; the result stays behind "Show my result". */}
-      {props.phase === "play" ? <LiveResult key={`live-${props.id}`} id={props.id} T={props.T} candlesEndSec={props.candlesEndSec} /> : null}
+      {props.phase === "play" ? (
+        <section className="card">
+          <LiveResult key={`live-${props.id}`} id={props.id} T={props.T} candlesEndSec={props.candlesEndSec} />
+        </section>
+      ) : null}
       {props.phase === "settled" ? <ReplayNote key={`replay-${props.id}`} id={props.id} /> : null}
       <ResultSection
         key={String(props.id)}
@@ -142,6 +154,7 @@ function RevealBody(props: {
         ticker={props.ticker}
         T={props.T}
         reads={view.state === "ready" ? view.reads : undefined}
+        onShow={() => setResultShown(true)}
       />
       {props.phase === "settled" || props.phase === "void" ? (
         <ArenaClaim
@@ -151,10 +164,11 @@ function RevealBody(props: {
           T={props.T}
           entryStake={props.entryStake}
           reads={view.state === "ready" ? view.reads : undefined}
+          primary={claimPrimary}
         />
       ) : null}
       {props.phase === "play" || props.phase === "settled" || props.phase === "void" ? (
-        <MarketClaim key={`market-claim-${props.id}`} roundId={props.id} phase={props.phase} />
+        <MarketClaim key={`market-claim-${props.id}`} roundId={props.id} phase={props.phase} primary={false} />
       ) : null}
       <Link href="/market" className="btn link-btn">
         Market and bets
@@ -170,6 +184,7 @@ function ResultSection(props: {
   ticker: string;
   T: number;
   reads: RevealReads | undefined;
+  onShow: () => void;
 }) {
   const { address, isConnected } = useAccount();
   const settled = props.phase === "settled";
@@ -195,6 +210,7 @@ function ResultSection(props: {
       entry={entry}
       history={history}
       narrow={narrow}
+      onShow={props.onShow}
       {...(rewardPerPoint !== undefined ? { rewardPerPoint } : {})}
       {...(claimed !== undefined ? { claimed } : {})}
       {...(market !== undefined ? { market } : {})}

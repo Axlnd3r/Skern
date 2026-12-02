@@ -8,14 +8,16 @@ import {
   HOUSE_AGENT_NAMES,
   dashboardStats,
   leaderRowView,
+  MINI_LABEL_X,
+  MINI_PLOT_LEFT,
   miniGeometry,
-  miniRange,
   miniModel,
   resolveRoundParam,
   revealHref,
   statTiles,
 } from "./dashboard";
 import { HOUSE_AGENTS } from "./disclaimer";
+import { formatPercent } from "./percent";
 import { simulatedRounds, type RoundSummary } from "./history";
 
 const REAL: Path = [
@@ -256,7 +258,11 @@ describe("miniModel and miniGeometry", () => {
     expect(c1?.wickTop).toBeLessThan(c1?.wickBottom ?? 0);
     expect(c1?.wickTop).toBeLessThan(g.zeroY);
     expect(c2?.bodyBottom).toBeLessThanOrEqual(c1?.bodyBottom ?? 0); // candle 2 opens at candle 1's close and rises
-    expect(g.zeroY).toBe(Math.round((g.top + g.bottom) / 2));
+    // the range is fitted to the data, P0 is always inside it and its line sits at the matching pixel
+    expect(g.range.lo).toBeLessThan(0);
+    expect(g.range.hi).toBeGreaterThanOrEqual(40); // the highest close of the sample
+    expect(g.zeroY).toBeGreaterThan(g.top);
+    expect(g.zeroY).toBeLessThan(g.bottom);
     const real3 = real?.candles[2];
     expect(real3?.up).toBe(false); // 40 -> 30
   });
@@ -285,20 +291,47 @@ describe("miniModel and miniGeometry", () => {
   });
 });
 
-describe("miniRange", () => {
+describe("miniGeometry price scale", () => {
   const c = (v: number) => ({ close: v, high: v, low: v });
+  const flat = (path: Path): ReturnType<typeof round> =>
+    round({ id: 1n, reads: { real: path, sourceHash: "0x00", human: null, agent: null, scores: { human: 0, agent: 0, humanPresent: false, agentPresent: false }, baseline: 0 } });
+  const geo = (path: Path) => miniGeometry(miniModel(flat(path)) as NonNullable<ReturnType<typeof miniModel>>);
 
-  it("fits the data with a 10% margin, so small moves fill the card", () => {
-    expect(miniRange([c(20), c(-40)])).toBe(45);
-    expect(miniRange([c(1000)])).toBe(1101);
-    expect(miniRange([c(-1000)])).toBe(1101);
+  it("fits the range to the data with a 10% margin, asymmetric, and keeps at least 10 bp around P0", () => {
+    const g = geo([c(300), c(300), c(300)]);
+    expect(g.range).toEqual({ lo: -30, hi: 330 }); // data 0..300, a margin of 30 on both sides
+    const calm = geo([c(1), c(0), c(-1)]);
+    expect(calm.range).toEqual({ lo: -10, hi: 10 });
   });
 
-  it("never returns less than 10 bp (a flat round still has an axis) and stays within int32", () => {
-    expect(miniRange([])).toBe(10);
-    expect(miniRange([c(0)])).toBe(10);
-    expect(miniRange([c(Number.NaN)])).toBe(10);
-    expect(miniRange([c(2147483647)])).toBe(2147483647);
+  it("gives round percent ticks inside the range, with their pixel rows in order (higher value, higher up)", () => {
+    const g = geo([c(300), c(300), c(300)]);
+    expect(g.ticks.length).toBeGreaterThan(1);
+    for (const t of g.ticks) {
+      expect(t.value).toBeGreaterThanOrEqual(g.range.lo);
+      expect(t.value).toBeLessThanOrEqual(g.range.hi);
+      expect(Number.isInteger(t.y)).toBe(true);
+    }
+    for (let i = 1; i < g.ticks.length; i++) {
+      expect((g.ticks[i] as { value: number }).value).toBeGreaterThan((g.ticks[i - 1] as { value: number }).value);
+      expect((g.ticks[i] as { y: number }).y).toBeLessThan((g.ticks[i - 1] as { y: number }).y);
+    }
+    expect(g.ticks.find((t) => t.value === 0)?.y).toBe(g.zeroY);
+  });
+
+  it("the plot ends left of the widest price label (8 characters for a +100% move), and the 3 slots are spread over the plot", () => {
+    const g = geo([c(10000), c(10000), c(10000)]);
+    const chars = Math.max(...[g.range.lo, g.range.hi, ...g.ticks.map((t) => t.value)].map((v) => formatPercent(v).length));
+    expect(chars).toBeGreaterThanOrEqual(8);
+    expect(MINI_LABEL_X - chars * 0.6 * 13).toBeGreaterThanOrEqual(g.plotRight);
+    const calm = geo([c(1), c(0), c(-1)]);
+    expect(calm.plotRight).toBeGreaterThan(g.plotRight); // shorter labels, wider plot
+    for (const gg of [g, calm]) {
+      expect(gg.slots).toHaveLength(3);
+      expect(gg.slots[0]).toBeGreaterThan(MINI_PLOT_LEFT);
+      // the candles of a slot (series offset 22 + half a body of 8) stay inside the plot
+      expect((gg.slots[2] as number) + 22 + 8).toBeLessThanOrEqual(gg.plotRight);
+    }
   });
 });
 

@@ -65,7 +65,7 @@ body {
 }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 a { color: var(--blue); }
-.page { max-width: 560px; margin: 0 auto; padding: 16px; display: grid; gap: 18px; }
+.page { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 18px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 h1, h2, h3 { font-family: var(--f-display); font-weight: 400; letter-spacing: 0.03em; color: var(--ink); }
 h1 { font-size: 1.7rem; line-height: 1.1; margin: 0; text-transform: uppercase; }
@@ -92,6 +92,21 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   font-size: 0.9rem;
   line-height: 1.45;
 }
+/* The one-line notice under the nav on every page; the full text is in the footer. */
+.notice-bar {
+  flex: 1 0 100%;
+  background: var(--hilite);
+  color: var(--ink);
+  border: 2px solid var(--ochre);
+  border-left-width: 8px;
+  border-radius: var(--r-sm);
+  padding: 6px 12px;
+  font-family: var(--f-body);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.notice-bar a { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.site-footer { max-width: 1180px; margin: 12px auto 0; padding: 0 16px 28px; }
 .muted { font-family: var(--f-body); color: var(--muted); }
 .error { color: var(--red); font-weight: 600; }
 .ok { color: var(--green); font-weight: 600; }
@@ -163,53 +178,69 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   white-space: nowrap;
 }
 
-/* Charts: a slab of the board with a chalk frame. SVG text stays in the body face for legibility. */
+/*
+  Charts follow the conventions of a professional price chart on the dark board: a darker plot with a chalk frame, solid
+  candles (green up, red down) with thin wicks, a faint horizontal grid, the price scale on the RIGHT in percent at round
+  ticks, a time axis at the bottom and a crosshair whose value sits on the right scale. SVG text stays in the body face.
+*/
 .chart {
   width: 100%;
   height: auto;
-  background: var(--card);
+  background: var(--paper);
   border: 2px solid var(--ink);
-  border-radius: var(--r-card);
+  border-radius: var(--r-sm);
   box-shadow: var(--shadow);
-  touch-action: none;
+  /* a vertical swipe on a result chart scrolls the page; the draw chart opts out (.chart.drawable) */
+  touch-action: pan-y;
   user-select: none;
 }
+/* The draw chart owns the finger: a drag on a handle must never scroll the page. touch-action does not reach SVG
+   children in Chromium, so it is set on the svg itself (and on the handles for browsers that do read it there). */
+.chart.drawable { touch-action: none; }
 .chart .baseline { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 5; stroke-linecap: round; }
-/* 17 SVG units is 10px on a 360px phone (the chart scales to about 0.6). Axis text sits in the left margin and above
-   the baseline; globals.contrast.test.ts checks it stays clear of candle 1's handles (positions come from DrawChart). */
-.chart .axis { fill: var(--muted); font-family: var(--f-body); font-size: 17px; }
-.chart .wick { stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
-.chart .body { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-/* Candle bodies are filled by a hatch pattern (components/ChartHatch.tsx): up = slash hatch in green, down = backslash hatch in red. */
-.hatch-paper { fill: var(--card); }
-.hatch line { stroke-width: 1.6; stroke-linecap: round; }
-.hatch-up line { stroke: var(--green); }
-.hatch-down line { stroke: var(--red); }
-/* Consensus series: a card-colored body outlined in the side color (set per series from a token). */
-.chart .series-body { fill: var(--card); stroke-width: 2.5; stroke-linejoin: round; }
+/* Faint horizontal grid: decoration only, the tick labels on the right carry the values (see the contrast test). */
+.chart .grid { stroke: var(--muted); stroke-opacity: 0.3; stroke-width: 1; }
+/* 20 SVG units is about 11.8px on a 360px phone (the chart scales to about 0.59). */
+.chart .axis { fill: var(--muted); font-family: var(--f-body); font-size: 20px; }
+.chart .axis.price { font-variant-numeric: tabular-nums; }
+.chart .axis.p0 { fill: var(--ink); font-weight: 700; }
+/* Text over candles gets a plot-colored halo so it stays readable. */
+.chart .axis.halo { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+/* Solid candles: the body and wick share the direction color. Your drawing gets a thin chalk outline, a real candle that is
+   still forming a dashed outline and no fill. */
+.chart .wick { stroke-width: 1.5; stroke-linecap: round; }
+.chart .wick.up { stroke: var(--green); }
+.chart .wick.down { stroke: var(--red); }
+.chart .body { stroke-width: 1; stroke-linejoin: round; }
+.chart .body.up { fill: var(--green); stroke: var(--green); }
+.chart .body.down { fill: var(--red); stroke: var(--red); }
+.chart .body.mine { stroke: var(--ink); stroke-width: 1.5; }
+.chart .body.forming { fill: var(--paper); stroke-dasharray: 4 3; stroke-width: 2; }
+/* Consensus series: an unfilled body outlined in the side color (blue = Human, yellow = Agent; set per series from a token). */
+.chart .series-body { fill: var(--paper); stroke-width: 2.5; stroke-linejoin: round; }
 .chart .series-wick { stroke-width: 2.5; stroke-linecap: round; }
-.swatch-hatch { display: inline-block; vertical-align: -2px; margin-right: 3px; }
-.swatch-hatch rect { stroke: var(--ink); stroke-width: 1.5; }
+.swatch-up { background: var(--green); }
+.swatch-down { background: var(--red); }
 /* The visible handle marks: circle = close, up triangle = high, down triangle = low. They take no pointer events. */
-.chart .mark { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+.chart .mark { stroke: var(--on-ink); stroke-width: 1.5; stroke-linejoin: round; pointer-events: none; }
 .chart .mark.h-close { fill: var(--ink); }
-.chart .mark.h-high, .chart .mark.h-low { fill: var(--card); }
-/* The handle itself is an invisible, draggable, focusable circle on top of its mark; it draws only the focus/drag ring. */
+.chart .mark.h-high, .chart .mark.h-low { fill: var(--ink); }
+/* The handle itself is an invisible, draggable, focusable circle (at least 24px) on top of its mark; it draws only the focus/drag ring. */
 .chart .handle { fill: transparent; stroke: none; cursor: ns-resize; touch-action: none; }
 .chart .handle:focus-visible, .chart .handle.active { stroke: var(--blue); stroke-width: 3; }
-/* Recent real candles (draw chart): the same hatching as the drawn candles, but thin lines in the muted chalk. */
-.chart .hist-wick { stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
-.chart .hist-body { stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
-/* Live result chart: your path is dashed chalk, a real candle that is still forming has a dashed outline and no hatching. */
+/* Live result chart: your path is dashed chalk. */
 .chart .series-body.own { stroke-dasharray: 4 3; }
-.chart .body.forming { fill: var(--card); stroke-dasharray: 4 3; }
 .live-result { display: grid; gap: 8px; margin-top: 12px; border-top: 2px dashed var(--muted); padding-top: 12px; }
+.card > .live-result { margin-top: 0; border-top: 0; padding-top: 0; }
 .live-result h3 { margin: 0; font-size: 1.1rem; text-transform: uppercase; }
 .live-result p { margin: 0; }
 .chart .now-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
-/* Short hand-written notes inside a chart (decorative, aria-hidden): the hand face, a few words only. */
-.chart .chart-note { fill: var(--ink); font-family: var(--f-hand); font-size: 20px; pointer-events: none; }
 .chart .leader { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 3; stroke-linecap: round; pointer-events: none; }
+/* Crosshair: dashed chalk lines and an inverted label on the right scale. */
+.chart .cross-line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
+.chart .cross-label-bg { fill: var(--ink); pointer-events: none; }
+.chart .cross-label { fill: var(--on-ink); font-family: var(--f-body); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+.handle-legend .glyph { color: var(--ink); }
 
 .values { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 8px; }
 .values th, .values td { text-align: right; padding: 3px 8px; font-size: 0.88rem; }
@@ -288,7 +319,6 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
   /* raw ochre is a fill (tags, bars) that carries dark text; chart lines and text in the agent color use the ink variant */
   --c-agent-ink: var(--ochre-ink);
 }
-.page.wide { max-width: 960px; }
 .tag.sim { background: transparent; color: var(--ink); border: 1.5px dashed var(--ink); margin-left: 8px; }
 .winrate { font-family: var(--f-display); font-weight: 400; letter-spacing: 0.03em; font-size: 1.7rem; margin: 4px 0; display: flex; gap: 16px; flex-wrap: wrap; }
 .winrate .tag-side { font-size: inherit; font-weight: 400; }
@@ -324,7 +354,7 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .round-card.not-counted .state-chip { border-style: dashed; }
 .mini-fig { margin: 0; }
 .chart.mini { box-shadow: none; border-width: 1.5px; border-radius: var(--r-sm); touch-action: auto; }
-.chart.mini .axis { font-size: 12px; }
+.chart.mini .axis, .chart.mini .cross-label { font-size: 13px; }
 .mini-legend { margin: 6px 0 0; gap: 4px 12px; font-size: 0.85rem; }
 .legend-missing { font-style: italic; }
 .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; }
@@ -343,6 +373,23 @@ h2 { font-size: 1.2rem; line-height: 1.2; margin: 0 0 10px; text-transform: uppe
 .trend-empty-art .art-axis, .trend-empty-art .art-zero { stroke: var(--muted); stroke-dasharray: 5 5; }
 .trend-empty-art .art-mark { stroke-dasharray: 4 3; }
 details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+
+/* Layout: a column of cards below 960px; at 960px and up the chart and the facts sit side by side. */
+.stack { display: grid; gap: 18px; min-width: 0; }
+.page-title { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.split { display: grid; gap: 18px; align-items: start; min-width: 0; }
+.split > * { min-width: 0; }
+.home-grid { display: grid; gap: 18px; align-items: start; }
+.home-grid > * { min-width: 0; }
+.actions { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+@media (min-width: 960px) {
+  .split { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
+  .home-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+/* Long explanations sit behind a disclosure. */
+details.how { margin-top: 10px; }
+details.how > summary { font-family: var(--f-body); font-weight: 600; }
+details.how > .hint, details.how > .muted { margin: 6px 0 0; }
 
 /* Wallet chooser, player, entry and claim panels */
 .wallet-wrap { display: grid; gap: 6px; justify-items: end; max-width: 100%; }
@@ -415,7 +462,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .card.player-card { border-left: 8px solid var(--blue); }
 .player strong[data-balance], .claim strong[data-claim-total], .claim strong[data-claim-reward], .claim strong[data-claim-amount] { font-family: var(--f-display); font-weight: 400; font-size: 1.3rem; letter-spacing: 0.02em; }
 .entry [data-entry-stage] strong { box-shadow: inset 0 -0.4em 0 var(--hilite); }
-.market > h3 { display: inline-block; padding: 0 4px; box-shadow: inset 0 -0.4em 0 var(--hilite); }
+.market h3 { display: inline-block; padding: 0 4px; box-shadow: inset 0 -0.4em 0 var(--hilite); }
 .bet-form label.radio { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: var(--r-btn); padding: 6px 12px; background: var(--card); cursor: pointer; }
 .bet-form label.radio:has(input:checked) { background: var(--hilite); box-shadow: var(--shadow-sm); }
 .bet-form label.radio:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }

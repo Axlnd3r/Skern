@@ -154,12 +154,13 @@ describe("RevealPlayer controls and reduced motion", () => {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   });
 
-  it("Next candle is the primary button while candles are hidden, and a plain one at the end", () => {
+  it("Next candle is a plain button (the screen keeps one filled primary button elsewhere), disabled at the end", () => {
     mount({ autoPlay: false });
-    expect(button("Next candle").className).toContain("primary");
+    expect(button("Next candle").className).not.toContain("primary");
+    expect(button("Next candle").disabled).toBe(false);
     expect(container.querySelector("[data-testid=reveal-help]")?.textContent).toMatch(/Press Next candle/);
     click("Skip to the end");
-    expect(button("Next candle").className).not.toContain("primary");
+    expect(button("Next candle").disabled).toBe(true);
     expect(container.querySelector("[data-testid=reveal-help]")).toBeNull();
   });
 

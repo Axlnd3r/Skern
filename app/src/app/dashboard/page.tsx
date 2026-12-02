@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DashboardView } from "@/components/DashboardView";
 import { Squiggle } from "@/components/doodle";
-import { HouseAgents, UsNotice } from "@/components/Notices";
+import { HouseAgents } from "@/components/Notices";
 import { PageHeader } from "@/components/PageHeader";
 import { addresses } from "@/lib/chain";
 import { houseAgentConfig } from "@/lib/historySource";
@@ -24,8 +24,6 @@ export default function Dashboard() {
   return (
     <main className="page wide">
       <PageHeader />
-
-      <UsNotice />
 
       <section className="card" aria-live="polite">
         <h2>

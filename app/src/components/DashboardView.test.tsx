@@ -225,6 +225,15 @@ describe("dashboard visuals with the chain data of today", () => {
     expect(html).not.toMatch(/\dbp\b|\bbp\b|basis point|\$\d/i);
   });
 
+  it("the mini chart is a trading-style chart: solid real candles, the price scale on the right in percent, no hatching", () => {
+    const card = cardOf(html, 2);
+    expect(card).toContain('data-testid="price-scale"');
+    expect(card).toMatch(/<text class="axis price p0"[^>]*text-anchor="end">0\.00%<\/text>/);
+    expect(card).toMatch(/<rect class="body up"/);
+    expect(card).not.toContain("<pattern");
+    expect(card).not.toContain("url(#");
+  });
+
   it("lists the three house agents on the leaderboard, labeled house, with rounds played and average score", () => {
     const rows = html.split("<tr").filter((r) => r.includes("0x0635") || r.includes("0xd22E") || r.includes("0x9288"));
     expect(rows).toHaveLength(3);

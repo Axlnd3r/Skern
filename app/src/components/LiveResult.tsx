@@ -99,9 +99,12 @@ export function LiveResultView(props: LiveResultViewProps) {
         </table>
       ) : null}
 
-      <p className="hint" data-testid="live-explainer">
-        {EXPLAINER}
-      </p>
+      <details className="how">
+        <summary>How this works</summary>
+        <p className="hint" data-testid="live-explainer">
+          {EXPLAINER}
+        </p>
+      </details>
     </section>
   );
 }

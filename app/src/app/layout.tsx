@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Anton, Caveat, Work_Sans } from "next/font/google";
 import type { ReactNode } from "react";
+import { SiteFooter } from "@/components/Notices";
 import { Providers } from "@/components/Providers";
 import { CARD_TOKENS } from "./api/card/theme";
 import "./globals.css";
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${display.variable} ${body.variable} ${hand.variable}`}>
       <body>
         <Providers>{children}</Providers>
+        <SiteFooter />
       </body>
     </html>
   );
